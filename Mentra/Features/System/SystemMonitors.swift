@@ -1,26 +1,17 @@
 import Foundation
 
-/// Placeholder: the System feature replaces this file.
+/// Watches the battery, Bluetooth headphones and Focus, and posts their overlays.
 @MainActor
 final class SystemMonitors {
-    private let overlays: OverlayCenter
+    private let power: PowerMonitor
 
     init(overlays: OverlayCenter) {
-        self.overlays = overlays
+        power = PowerMonitor(overlays: overlays)
     }
 
-    func start() {}
-}
-
-struct PowerEvent: OverlayPayload {
-    var percent: Int
-    var isCharging: Bool
-
-    var symbolName: String { isCharging ? "battery.100percent.bolt" : "battery.50percent" }
-    var title: String { "\(percent)%" }
-    var meter: Double? { Double(percent) / 100 }
-
-    static let sample = PowerEvent(percent: 82, isCharging: true)
+    func start() {
+        power.start()
+    }
 }
 
 struct AirPodsEvent: OverlayPayload {
