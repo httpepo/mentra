@@ -9,6 +9,10 @@ final class Hub {
     let nowPlaying: NowPlayingService
     let agent: AgentService
     let weather: WeatherService
+    let lock: LockStateMonitor
+    let lockScreen: LockScreenService
+    let faceUnlock: FaceUnlockService
+    let equalizer: EqualizerService
     @ObservationIgnored let hud: HUDService
     @ObservationIgnored let system: SystemMonitors
 
@@ -21,6 +25,11 @@ final class Hub {
         nowPlaying = NowPlayingService()
         agent = AgentService()
         weather = WeatherService()
+        let lock = LockStateMonitor()
+        self.lock = lock
+        lockScreen = LockScreenService(lock: lock, nowPlaying: nowPlaying)
+        faceUnlock = FaceUnlockService(lock: lock)
+        equalizer = EqualizerService()
         hud = HUDService(overlays: overlays)
         system = SystemMonitors(overlays: overlays)
     }
@@ -29,6 +38,10 @@ final class Hub {
         nowPlaying.start()
         agent.start()
         weather.start()
+        lock.start()
+        lockScreen.start()
+        faceUnlock.start()
+        equalizer.start()
         hud.start()
         system.start()
     }

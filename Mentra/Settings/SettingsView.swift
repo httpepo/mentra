@@ -1,14 +1,17 @@
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, music, overlays, weather, agents, about
+    case general, music, equalizer, overlays, lockScreen, faceUnlock, weather, agents, about
     var id: Self { self }
 
     var title: String {
         switch self {
         case .general: "General"
         case .music: "Music"
+        case .equalizer: "Equalizer"
         case .overlays: "Overlays"
+        case .lockScreen: "Lock Screen"
+        case .faceUnlock: "Face Unlock"
         case .weather: "Weather"
         case .agents: "Agents"
         case .about: "About"
@@ -19,7 +22,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .music: "music.note"
+        case .equalizer: "slider.vertical.3"
         case .overlays: "rectangle.stack"
+        case .lockScreen: "lock.display"
+        case .faceUnlock: "faceid"
         case .weather: "cloud.sun"
         case .agents: "sparkles"
         case .about: "info.circle"
@@ -42,7 +48,10 @@ struct SettingsView: View {
                 switch navigation.pane ?? .general {
                 case .general: GeneralSettingsPane(hub: hub)
                 case .music: MusicSettingsPane(service: hub.nowPlaying)
+                case .equalizer: EqualizerSettingsPane(service: hub.equalizer)
                 case .overlays: OverlaysSettingsPane()
+                case .lockScreen: LockScreenSettingsPane(service: hub.lockScreen)
+                case .faceUnlock: FaceUnlockSettingsPane(service: hub.faceUnlock)
                 case .weather: WeatherSettingsPane(service: hub.weather)
                 case .agents: AgentSettingsPane(service: hub.agent)
                 case .about: AboutPane()
