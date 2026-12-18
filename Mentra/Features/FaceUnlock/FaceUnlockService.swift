@@ -183,7 +183,10 @@ final class FaceUnlockService {
         let typed = await KeystrokeTyper.post(KeystrokePlan.unlock(typing: password),
                                               whileLocked: LockStateMonitor.sessionIsLocked)
         guard typed else { return fail(.interrupted) }
-        guard await staysLocked(for: .seconds(5)) else {
+        let stayedLocked = await staysLocked(for: .seconds(5))
+        // Cancelled means the Mac unlocked and `lockChanged` has already reset the phase.
+        guard !Task.isCancelled else { return }
+        guard stayedLocked else {
             phase = .done
             updatePill()
             return

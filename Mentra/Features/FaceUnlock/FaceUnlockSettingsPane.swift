@@ -53,7 +53,9 @@ struct FaceUnlockSettingsPane: View {
 
             Section {
                 LabeledContent("Match Strictness") {
-                    Slider(value: $threshold, in: FaceUnlockSettings.thresholdRange, step: 0.01)
+                    // Rounded instead of `step`, which would draw a tick mark for every hundredth.
+                    Slider(value: Binding(get: { threshold }, set: { threshold = ($0 * 100).rounded() / 100 }),
+                           in: FaceUnlockSettings.thresholdRange)
                     Text(threshold, format: .number.precision(.fractionLength(2)))
                         .monospacedDigit()
                         .frame(width: 34, alignment: .trailing)
@@ -74,8 +76,10 @@ struct FaceUnlockSettingsPane: View {
                     Text("1 Hour").tag(60)
                     Text("4 Hours").tag(240)
                 }
-                Stepper(value: $scanSeconds, in: FaceUnlockSettings.scanSecondsRange) {
-                    LabeledContent("Scan Duration", value: "\(scanSeconds) seconds")
+                LabeledContent("Scan Duration") {
+                    Stepper(value: $scanSeconds, in: FaceUnlockSettings.scanSecondsRange) {
+                        Text("\(scanSeconds) seconds").monospacedDigit()
+                    }
                 }
                 Toggle("Scan When Screen Wakes", isOn: $scanOnWake)
             } header: {
@@ -188,6 +192,7 @@ private struct PasswordRow: View {
             HStack {
                 SecureField("Login Password", text: $password, prompt: Text("Your login password"))
                     .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
                     .onSubmit(save)
                 if isSaving {
                     ProgressView().controlSize(.small)

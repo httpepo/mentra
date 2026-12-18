@@ -156,8 +156,8 @@ struct UnlockPillView: View {
             .padding(.trailing, 15)
             .frame(height: 36)
             .foregroundStyle(.white)
-            .background(Capsule().fill(.black.opacity(0.85)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+            .background(Capsule(style: .circular).fill(.black.opacity(0.85)))
+            .overlay(Capsule(style: .circular).strokeBorder(.white.opacity(0.15), lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
