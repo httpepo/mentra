@@ -12,6 +12,7 @@ import SwiftUI
 ///     state /path/log.txt         append the first island's state
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     lockcard on|off             show the lock-screen card as an ordinary window, where it would sit
+///     artwork                     run the Apple Music access check, as opening Music settings does
 @MainActor
 final class DebugCommands {
     private let hub: Hub
@@ -46,6 +47,7 @@ final class DebugCommands {
         case "page": if let page = IslandPage(rawValue: argument) { model?.page = page }
         case "agent": hub.agent.preview(Self.agentEvents(argument))
         case "lockcard": hub.lockScreen.previewCard(on: argument == "off" ? nil : NSScreen.screens.first)
+        case "artwork": hub.nowPlaying.animatedArtwork.checkAccessIfNeeded()
         case "state":
             let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
