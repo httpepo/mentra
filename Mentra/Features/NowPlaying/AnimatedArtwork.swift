@@ -88,7 +88,6 @@ final class AnimatedArtwork {
     @ObservationIgnored private var followed: Track?
     @ObservationIgnored private var accessCheck: Task<AccessCheck, Never>?
     @ObservationIgnored private let storefront = AppleMusicAPI.storefront(for: .current)
-    @ObservationIgnored private let log = Logger(subsystem: "app.mentra.Mentra", category: "artwork")
     @ObservationIgnored private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -200,7 +199,7 @@ final class AnimatedArtwork {
         let check = Task { await Self.findAccess(session: session, permission: permission) }
         accessCheck = check
         let found = await check.value
-        log.notice("Apple Music access \(found.access.logSummary, privacy: .public), permission \(String(describing: permission), privacy: .public)")
+        artworkLog.notice("Apple Music access \(found.access.logSummary, privacy: .public), permission \(String(describing: permission), privacy: .public)")
         if accessCheck == check {
             access = found.access
             savedToken = found.token
@@ -246,10 +245,15 @@ final class AnimatedArtwork {
                                                session: URLSession) async throws -> AlbumMotion {
         let songs = try AppleMusicAPI.parseSearch(
             await fetch(AppleMusicAPI.searchURL(for: song, storefront: storefront), via: route, session: session))
-        guard let match = CatalogMatch.bestSong(for: song, among: songs) else { return .noVideo }
+        guard let match = CatalogMatch.bestSong(for: song, among: songs) else {
+            artworkLog.info("Lookup: none of \(songs.count, privacy: .public) catalog songs is the playing one")
+            return .noVideo
+        }
         let albums = try AppleMusicAPI.parseAlbums(
             await fetch(AppleMusicAPI.albumsURL(forSong: match.id, storefront: storefront), via: route, session: session))
-        return CatalogMatch.album(for: song, among: albums)?.motionVideo.map(AlbumMotion.video) ?? .noVideo
+        let album = CatalogMatch.album(for: song, among: albums)
+        artworkLog.info("Lookup: song \(match.id, privacy: .public) on \(albums.count, privacy: .public) albums, motion video \(album?.motionVideo != nil, privacy: .public)")
+        return album?.motionVideo.map(AlbumMotion.video) ?? .noVideo
     }
 
     nonisolated private static func fetch(_ url: URL, via route: AppleMusicRoute, session: URLSession) async throws -> Data {
@@ -274,6 +278,54 @@ final class AnimatedArtwork {
         .appending(path: Bundle.main.bundleIdentifier ?? "app.mentra.Mentra", directoryHint: .isDirectory)
         .appending(path: "motion-artwork.json", directoryHint: .notDirectory)
 }
+
+private let artworkLog = Logger(subsystem: "app.mentra.Mentra", category: "artwork")
+
+#if DEBUG
+extension AnimatedArtwork {
+    /// Looks up `song` the way a playing song is looked up, logs what it found, and writes Apple's raw answers to
+    /// `folder`, for checking the parsers against what the API really returns.
+    func debugLookUp(_ song: SongQuery, writingTo folder: URL) {
+        Task {
+            guard case .ready(let route) = await currentAccess() else {
+                return artworkLog.notice("Debug lookup: Apple Music is not ready")
+            }
+            do {
+                let search = try await Self.fetch(AppleMusicAPI.searchURL(for: song, storefront: storefront), via: route,
+                                                  session: session)
+                try search.write(to: folder.appending(path: "search.json"))
+                let songs = try AppleMusicAPI.parseSearch(search)
+                guard let match = CatalogMatch.bestSong(for: song, among: songs) else {
+                    return artworkLog.notice("Debug lookup: no match among \(songs.count, privacy: .public) songs")
+                }
+                let albums = try await Self.fetch(AppleMusicAPI.albumsURL(forSong: match.id, storefront: storefront),
+                                                  via: route, session: session)
+                try albums.write(to: folder.appending(path: "albums.json"))
+                let video = CatalogMatch.album(for: song, among: try AppleMusicAPI.parseAlbums(albums))?.motionVideo
+                artworkLog.notice("Debug lookup: storefront \(self.storefront, privacy: .public), video \(video?.absoluteString ?? "none", privacy: .public)")
+            } catch {
+                artworkLog.notice("Debug lookup failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Fetches `path` from the Apple Music API through the working route and writes the raw answer to `file`.
+    func debugFetch(_ path: String, writingTo file: URL) {
+        Task {
+            guard case .ready(let route) = await currentAccess(),
+                  let url = URL(string: "https://api.music.apple.com" + path) else {
+                return artworkLog.notice("Debug fetch: Apple Music is not ready, or the path is not a URL")
+            }
+            do {
+                try await Self.fetch(url, via: route, session: session).write(to: file)
+                artworkLog.notice("Debug fetch: wrote \(file.lastPathComponent, privacy: .public)")
+            } catch {
+                artworkLog.notice("Debug fetch of \(file.lastPathComponent, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+}
+#endif
 
 /// The developer token in the login keychain. A locally signed Mentra cannot use the data protection keychain,
 /// which needs a team, so the token lives in the file-based keychain, readable by Mentra.

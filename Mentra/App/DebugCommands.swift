@@ -13,6 +13,8 @@ import SwiftUI
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     lockcard on|off             show the lock-screen card as an ordinary window, where it would sit
 ///     artwork                     run the Apple Music access check, as opening Music settings does
+///     lookup DIR|title|artist|album|seconds   look one song up for motion artwork; Apple's answers go in DIR
+///     fetch FILE|/v1/...          fetch an Apple Music API path through Mentra's route into FILE
 @MainActor
 final class DebugCommands {
     private let hub: Hub
@@ -48,6 +50,16 @@ final class DebugCommands {
         case "agent": hub.agent.preview(Self.agentEvents(argument))
         case "lockcard": hub.lockScreen.previewCard(on: argument == "off" ? nil : NSScreen.screens.first)
         case "artwork": hub.nowPlaying.animatedArtwork.checkAccessIfNeeded()
+        case "lookup":
+            let fields = argument.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 5 else { return NSLog("Mentra debug: lookup needs DIR|title|artist|album|seconds") }
+            hub.nowPlaying.animatedArtwork.debugLookUp(
+                SongQuery(title: fields[1], artist: fields[2], album: fields[3], duration: TimeInterval(fields[4])),
+                writingTo: URL(fileURLWithPath: fields[0]))
+        case "fetch":
+            let fields = argument.split(separator: "|", maxSplits: 1).map(String.init)
+            guard fields.count == 2 else { return NSLog("Mentra debug: fetch needs FILE|PATH") }
+            hub.nowPlaying.animatedArtwork.debugFetch(fields[1], writingTo: URL(fileURLWithPath: fields[0]))
         case "state":
             let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
