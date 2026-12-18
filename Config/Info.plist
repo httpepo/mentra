@@ -32,6 +32,8 @@
 	<string>© 2026 Mentra</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Mentra uses this to show and change shuffle, repeat and favorites in Music and Spotify.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Mentra uses Apple Music to find the animated artwork of the album that is playing. It doesn't read your library.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Mentra processes the sound of the apps you equalize, on this Mac only. Nothing is recorded or sent anywhere.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

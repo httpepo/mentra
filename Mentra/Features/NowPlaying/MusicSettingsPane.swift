@@ -62,6 +62,7 @@ private struct AnimatedArtworkSection: View {
     var body: some View {
         Section {
             Toggle("Animated Artwork", isOn: $isOn)
+            LabeledContent("Apple Music") { PermissionControl(artwork: artwork) }
             LabeledContent("Status") { AccessStatus(access: artwork.access) }
             SecureField("Developer Token", text: $draft, prompt: Text("Paste a token"))
             if let problem = draftProblem {
@@ -83,7 +84,7 @@ private struct AnimatedArtworkSection: View {
             Text("Animated Artwork")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("When Apple Music has motion artwork for the album, the open island plays it instead of the still cover. Mentra gets it through MusicKit, which needs Mentra signed with a team whose App ID has the MusicKit App Service, or through a developer token you make with your own MusicKit key. Mentra sends the song's title and artist to Apple to find the motion artwork.")
+                Text("When Apple Music has motion artwork for the album, the open island plays it instead of the still cover. Mentra gets it through MusicKit or through a developer token you make with your own MusicKit key. MusicKit needs Apple Music allowed above, and Mentra signed with a team whose App ID has the MusicKit App Service. Mentra sends the song's title and artist to Apple to find the motion artwork.")
                 HStack(spacing: 12) {
                     Link("Setting Up MusicKit", destination: URL(string: "https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api")!)
                     Link("Making a Developer Token", destination: URL(string: "https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens")!)
@@ -110,6 +111,29 @@ private struct AnimatedArtworkSection: View {
         guard let token = artwork.savedToken else { return "No token saved" }
         let date = token.expires.formatted(date: .abbreviated, time: .omitted)
         return token.expires > .now ? "Token saved, valid until \(date)" : "The saved token expired on \(date)"
+    }
+}
+
+/// Whether Mentra may use Apple Music, with the one action that can change it.
+private struct PermissionControl: View {
+    let artwork: AnimatedArtwork
+
+    var body: some View {
+        switch artwork.permission {
+        case .notAsked:
+            Button("Allow Apple Music…") { artwork.askForAppleMusic() }
+        case .allowed:
+            Label("Allowed", systemImage: "checkmark.circle.fill")
+        case .denied:
+            HStack {
+                Text("Not Allowed").foregroundStyle(.secondary)
+                Button("Open Privacy Settings…") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Media")!)
+                }
+            }
+        case .restricted:
+            Text("Blocked on this Mac").foregroundStyle(.secondary)
+        }
     }
 }
 

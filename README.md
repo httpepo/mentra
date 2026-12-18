@@ -58,6 +58,7 @@ macOS asks for each permission the first time a feature needs it, never at launc
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
 | Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps |
+| Apple Music | When you choose **Allow Apple Music…** under **Settings > Music** | Finding animated artwork through MusicKit |
 
 Permissions carry over from build to build while the signing certificate stays the same. After a change of certificate, an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and choose **Grant Access…**:
 

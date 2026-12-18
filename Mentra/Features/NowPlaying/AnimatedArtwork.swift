@@ -25,6 +25,32 @@ enum AppleMusicAccess: Equatable {
     case unreachable
 }
 
+/// Whether macOS lets Mentra use Apple Music. MusicKit signs no request until it does.
+enum AppleMusicPermission: Equatable {
+    /// macOS has not asked yet. Allow Apple Music… in Music settings asks.
+    case notAsked
+    case allowed
+    /// Turned off in Privacy & Security, where only the user can turn it back on.
+    case denied
+    /// A configuration profile or Screen Time blocks it, and the user cannot change that in Mentra.
+    case restricted
+}
+
+extension AppleMusicPermission {
+    /// Reads MusicKit's status into the cases Mentra acts on. A status a later macOS adds counts as allowed:
+    /// trying MusicKit is harmless, since macOS refuses the request when it may not run, and Status then
+    /// shows MusicKit's own reason.
+    init(_ status: MusicAuthorization.Status) {
+        switch status {
+        case .notDetermined: self = .notAsked
+        case .authorized: self = .allowed
+        case .denied: self = .denied
+        case .restricted: self = .restricted
+        @unknown default: self = .allowed
+        }
+    }
+}
+
 /// The animated artwork for one song.
 enum MotionArt: Equatable {
     case unavailable(Reason)
@@ -49,6 +75,8 @@ enum MotionArt: Equatable {
 @Observable
 final class AnimatedArtwork {
     private(set) var access: AppleMusicAccess = .checking
+    /// Whether macOS lets Mentra use Apple Music, as of the latest access check or request.
+    private(set) var permission = AppleMusicPermission(MusicAuthorization.currentStatus)
     /// The token in the Keychain, as of the latest access check.
     private(set) var savedToken: DeveloperToken?
     private var isEnabled = Prefs.get(Prefs.animatedArtwork)
@@ -94,12 +122,23 @@ final class AnimatedArtwork {
         Task { await lookUpFollowed() }
     }
 
-    /// Runs the access check unless one ran this session and its answer still holds.
+    /// Runs the access check unless one ran this session and its answer still holds. A permission changed in
+    /// System Settings since that check means the answer no longer holds.
     func checkAccessIfNeeded() {
+        if AppleMusicPermission(MusicAuthorization.currentStatus) != permission { accessCheck = nil }
         guard accessCheck == nil else { return }
         Task {
             _ = await currentAccess()
             await lookUpFollowed()
+        }
+    }
+
+    /// Asks macOS to let Mentra use Apple Music, then checks access again. macOS shows its prompt only while
+    /// the permission has never been asked for.
+    func askForAppleMusic() {
+        Task {
+            permission = AppleMusicPermission(await MusicAuthorization.request())
+            restart()
         }
     }
 
@@ -151,8 +190,10 @@ final class AnimatedArtwork {
     private func currentAccess() async -> AppleMusicAccess {
         if let accessCheck { return await accessCheck.value.access }
         access = .checking
+        permission = AppleMusicPermission(MusicAuthorization.currentStatus)
         let session = session
-        let check = Task { await Self.findAccess(session: session) }
+        let permission = permission
+        let check = Task { await Self.findAccess(session: session, permission: permission) }
         accessCheck = check
         let found = await check.value
         if accessCheck == check {
@@ -168,17 +209,20 @@ final class AnimatedArtwork {
         var token: DeveloperToken?
     }
 
-    /// Tries MusicKit first, since it needs nothing from the user, then the saved token. Each route is tested with
-    /// the API's connectivity check. MusicKit sends nothing when it cannot get a developer token. This runs off the
-    /// main actor, because reading the Keychain can wait on a system prompt.
-    nonisolated private static func findAccess(session: URLSession) async -> AccessCheck {
+    /// Tries MusicKit first, since it needs no token, then the saved token. MusicKit is tried only once Apple Music
+    /// is allowed, because until then it refuses every request. Each route is tested with the API's connectivity
+    /// check. MusicKit sends nothing when it cannot get a developer token. This runs off the main actor, because
+    /// reading the Keychain can wait on a system prompt.
+    nonisolated private static func findAccess(session: URLSession, permission: AppleMusicPermission) async -> AccessCheck {
         let token = TokenKeychain.read().flatMap(DeveloperToken.init)
-        let musicKitError: String
-        do {
-            _ = try await MusicDataRequest(urlRequest: URLRequest(url: AppleMusicAPI.testURL)).response()
-            return AccessCheck(access: .ready(.musicKit), token: token)
-        } catch {
-            musicKitError = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        var musicKitError = "Apple Music is not allowed for Mentra."
+        if permission == .allowed {
+            do {
+                _ = try await MusicDataRequest(urlRequest: URLRequest(url: AppleMusicAPI.testURL)).response()
+                return AccessCheck(access: .ready(.musicKit), token: token)
+            } catch {
+                musicKitError = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            }
         }
         guard let token else { return AccessCheck(access: .notSetUp(musicKitError: musicKitError), token: nil) }
         guard token.expires > .now else { return AccessCheck(access: .tokenExpired(token.expires), token: token) }
