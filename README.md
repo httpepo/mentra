@@ -89,13 +89,14 @@ Face images, face measurements and your password never leave your Mac. The equal
 
 ## Signing
 
-Both targets sign with the Apple Development certificate of team `2QB643XL72`, so each new build keeps its permissions and its access to Face Unlock's keychain items. To build on a Mac without that certificate, choose your own team, or **Sign to Run Locally**, under **Signing & Capabilities** for the **Mentra** and **MentraBridge** targets. A locally signed app gets a new code identity on every build, so macOS asks again for permissions such as Accessibility, and once more for each new build to read Face Unlock's keychain items.
+Both targets sign with the Apple Development certificate of team `2QB643XL72`, so each new build keeps its permissions and its access to Face Unlock's keychain items. Releases are signed with the team's Developer ID Application certificate instead, by `Tools/build-dmg.sh`. To build on a Mac without that certificate, choose your own team, or **Sign to Run Locally**, under **Signing & Capabilities** for the **Mentra** and **MentraBridge** targets. A locally signed app gets a new code identity on every build, so macOS asks again for permissions such as Accessibility, and once more for each new build to read Face Unlock's keychain items.
 
 ## Developer tools
 
 | Tool | What it does |
 | --- | --- |
 | `Tools/build.sh [Debug\|Release]` | Builds the app and prints diagnostics only. |
+| `Tools/build-dmg.sh` | Builds the notarized `Mentra-<version>.dmg` of a release and its release notes. See [Release a version](#release-a-version). |
 | `Tools/run.sh [path/to/Mentra.app]` | Quits a running Mentra and opens the given build. |
 | `Tools/mentra-debug.sh "<command>"` | Sends a command to a running Debug build: `post volume`, `expand`, `page weather`, `snapshot /tmp/island.png`, `state /tmp/state.txt` and more. See `Mentra/App/DebugCommands.swift`. |
 | `Tools/snapshot-all.sh <folder>` | Renders every island state of a running Debug build to PNG files. |
@@ -103,6 +104,33 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/make-icon.swift` | Redraws the app icon into the asset catalog. |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the island works and why it is built that way.
+
+## Release a version
+
+A release needs a Developer ID Application certificate of team `2QB643XL72` in your login keychain, and a notary profile saved with `xcrun notarytool store-credentials`.
+
+1. Set `MARKETING_VERSION` of both targets to the new version, such as `1.1.0`.
+2. In `CHANGELOG.md`, move the entries under **Unreleased** to a new section `## [1.1.0] - <date>`, and add the links of the new version at the bottom.
+3. Commit, then tag the commit:
+
+   ```bash
+   git tag -a v1.1.0 -m "Mentra 1.1.0"
+   ```
+
+4. Build the disk image:
+
+   ```bash
+   MENTRA_NOTARY_PROFILE=<profile> Tools/build-dmg.sh
+   ```
+
+   The script stops before it builds when the tree has changes, when `HEAD` is not the tag, when the certificate or the profile is missing, or when `CHANGELOG.md` has no entry for the version. It writes `build/Mentra-1.1.0.dmg` and `build/release/release-notes.md`, and prints the SHA-256 of the disk image.
+5. Push the commit and the tag, then publish the release:
+
+   ```bash
+   gh release create v1.1.0 build/Mentra-1.1.0.dmg --title "Mentra 1.1.0" --notes-file build/release/release-notes.md --verify-tag
+   ```
+
+The cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap) follows the new release within six hours. To update it at once, run `gh workflow run update-casks.yml --repo httpepo/homebrew-tap`.
 
 ## License
 
