@@ -1,6 +1,7 @@
 import Foundation
 import MusicKit
 import Observation
+import os
 import Security
 
 /// How Mentra signs its Apple Music API requests.
@@ -87,6 +88,7 @@ final class AnimatedArtwork {
     @ObservationIgnored private var followed: Track?
     @ObservationIgnored private var accessCheck: Task<AccessCheck, Never>?
     @ObservationIgnored private let storefront = AppleMusicAPI.storefront(for: .current)
+    @ObservationIgnored private let log = Logger(subsystem: "app.mentra.Mentra", category: "artwork")
     @ObservationIgnored private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -123,9 +125,11 @@ final class AnimatedArtwork {
     }
 
     /// Runs the access check unless one ran this session and its answer still holds. A permission changed in
-    /// System Settings since that check means the answer no longer holds.
+    /// System Settings since that check means the answer no longer holds. Neither does "not set up", because
+    /// MusicKit can start working minutes after the App ID gets the MusicKit App Service.
     func checkAccessIfNeeded() {
         if AppleMusicPermission(MusicAuthorization.currentStatus) != permission { accessCheck = nil }
+        if case .notSetUp = access { accessCheck = nil }
         guard accessCheck == nil else { return }
         Task {
             _ = await currentAccess()
@@ -196,6 +200,7 @@ final class AnimatedArtwork {
         let check = Task { await Self.findAccess(session: session, permission: permission) }
         accessCheck = check
         let found = await check.value
+        log.notice("Apple Music access \(found.access.logSummary, privacy: .public), permission \(String(describing: permission), privacy: .public)")
         if accessCheck == check {
             access = found.access
             savedToken = found.token
@@ -304,6 +309,17 @@ private enum TokenKeychain {
     static func delete() {
         let status = SecItemDelete(item as CFDictionary)
         if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: removing the developer token failed: \(status)") }
+    }
+}
+
+private extension AppleMusicAccess {
+    /// The access without the token itself, for the log.
+    var logSummary: String {
+        switch self {
+        case .ready(.musicKit): "ready through MusicKit"
+        case .ready(.developerToken): "ready through the saved developer token"
+        default: String(describing: self)
+        }
     }
 }
 
