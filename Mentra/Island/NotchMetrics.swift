@@ -4,8 +4,10 @@ import AppKit
 enum IslandSize: Equatable {
     /// Matches the hardware notch (or the synthetic pill on screens without one).
     case notch
-    /// The notch plus a wing on each side, for live activities and most overlays.
+    /// The notch plus a wing on each side, for live activities.
     case compact
+    /// Like compact with wider wings, for overlays that show a level or a short label.
+    case hud
     /// A small card under the notch, for richer overlays such as AirPods.
     case medium
     /// The full panel shown on hover or click.
@@ -48,10 +50,14 @@ struct NotchMetrics: Equatable {
     /// Width of each side area beside the notch in the compact island.
     var wing: CGFloat { (notch.height + 14).rounded() }
 
+    /// Width of each side area in the `hud` island.
+    var hudWing: CGFloat { (notch.height * 2.7).rounded() }
+
     func size(for size: IslandSize) -> CGSize {
         switch size {
         case .notch: notch
         case .compact: CGSize(width: notch.width + 2 * wing, height: notch.height)
+        case .hud: CGSize(width: notch.width + 2 * hudWing, height: notch.height)
         case .medium: CGSize(width: max(notch.width + 200, 400), height: notch.height + 92)
         case .expanded: CGSize(width: max(notch.width + 360, 560), height: notch.height + 172)
         }
@@ -60,7 +66,7 @@ struct NotchMetrics: Equatable {
     func radii(for size: IslandSize) -> NotchRadii {
         switch size {
         case .notch: NotchRadii(top: 6, bottom: hasHardwareNotch ? 10 : notch.height / 2)
-        case .compact: NotchRadii(top: 6, bottom: 13)
+        case .compact, .hud: NotchRadii(top: 6, bottom: 13)
         case .medium: NotchRadii(top: 14, bottom: 28)
         case .expanded: NotchRadii(top: 16, bottom: 34)
         }

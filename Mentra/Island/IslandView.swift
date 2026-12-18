@@ -33,11 +33,18 @@ struct IslandView: View {
             Button("Settings…") { SettingsWindowController.shared.show() }
             Button("Quit Mentra") { NSApp.terminate(nil) }
         }
+        .scaleEffect(model.isHovering && !model.isExpanded ? 1.05 : 1, anchor: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: size)
+        .animation(model.isExpanded ? Self.openSpring : Self.closeSpring, value: size)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: model.isHovering)
         .animation(.smooth(duration: 0.28), value: model.presentation.contentID)
     }
+
+    /// Opening overshoots a little, so the island pops out of the notch.
+    /// Closing is critically damped, so it tucks back in without wobbling.
+    private static let openSpring = Animation.spring(response: 0.42, dampingFraction: 0.72)
+    private static let closeSpring = Animation.spring(response: 0.3, dampingFraction: 1.0)
 }
 
 private struct IslandContent: View {
@@ -93,33 +100,36 @@ struct ActivityView: View {
 }
 
 /// Lays compact content out beside the notch: `leading` in the left wing, `trailing` in the right.
+/// Views shown in the `hud` size pass `wing: metrics.hudWing`.
 struct CompactWings<Leading: View, Trailing: View>: View {
     let metrics: NotchMetrics
+    var wing: CGFloat?
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        let width = wing ?? metrics.wing
         HStack(spacing: 0) {
-            leading.frame(width: metrics.wing, height: metrics.notch.height)
+            leading.frame(width: width, height: metrics.notch.height)
             Spacer(minLength: 0)
-            trailing.frame(width: metrics.wing, height: metrics.notch.height)
+            trailing.frame(width: width, height: metrics.notch.height)
         }
     }
 }
 
-/// A compact overlay drawn from the generic payload facts: symbol on the left, level or title on the right.
+/// An overlay drawn from the generic payload facts: symbol on the left, level or title on the right.
 struct GenericOverlayView: View {
     let payload: any OverlayPayload
     let metrics: NotchMetrics
 
     var body: some View {
-        CompactWings(metrics: metrics) {
+        CompactWings(metrics: metrics, wing: metrics.hudWing) {
             Image(systemName: payload.symbolName)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
         } trailing: {
             if let meter = payload.meter {
-                LevelBar(level: meter).frame(width: metrics.wing - 18, height: 5)
+                LevelBar(level: meter).frame(width: metrics.hudWing - 24, height: 5)
             } else {
                 Text(payload.title)
                     .font(.system(size: 11, weight: .semibold))

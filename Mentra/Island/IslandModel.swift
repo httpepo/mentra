@@ -81,13 +81,13 @@ final class IslandModel {
         guard Prefs.get(Prefs.expandOnHover) else { return }
         if hovering, !isExpanded {
             hoverTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await Task.sleep(for: .milliseconds(250))
                 guard let self, !Task.isCancelled, self.isHovering else { return }
                 self.expand()
             }
         } else if !hovering, isExpanded {
             hoverTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(380))
+                try? await Task.sleep(for: .milliseconds(200))
                 guard let self, !Task.isCancelled, !self.isHovering else { return }
                 self.collapse()
             }
@@ -95,7 +95,7 @@ final class IslandModel {
     }
 
     func tap() {
-        if !isExpanded { expand() }
+        if isExpanded { collapse() } else { expand() }
     }
 
     func expand() {

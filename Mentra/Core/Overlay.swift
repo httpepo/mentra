@@ -80,7 +80,7 @@ extension Overlay.Kind {
     var islandSize: IslandSize {
         switch self {
         case .airPods: .medium
-        case .volume, .brightness, .power, .focus: .compact
+        case .volume, .brightness, .power, .focus: .hud
         }
     }
 
