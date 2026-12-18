@@ -2,8 +2,8 @@ import AppKit
 
 /// Intercepts the media keys with a session event tap that runs on a thread of its own.
 /// Every mouse click also reaches the tap as a system-defined event, so a tap serviced by a busy main
-/// thread would stall clicks across the whole system. The thread does nothing else.
-/// Releasing the tap stops it.
+/// thread would stall clicks across the whole system. The thread does nothing else, and nothing on it
+/// may call AppKit, which expects the main thread. Releasing the tap stops it.
 final class MediaKeyTap {
     private let port: CFMachPort
     private let runLoop: CFRunLoop
@@ -43,19 +43,24 @@ final class MediaKeyTap {
 }
 
 extension MediaKeyEvent {
-    /// Decodes a media key from a tapped event. Only NSEvent exposes a system-defined event's subtype and data1.
+    /// Decodes a media key from a tapped event by reading its fields, not through NSEvent. On the tap's
+    /// thread, NSEvent runs a Caps Lock release through input-source code that stops the app when it is
+    /// off the main thread.
     init?(cgEvent: CGEvent) {
-        guard cgEvent.type.rawValue == systemDefined,
-              let fields = autoreleasepool(invoking: {
-                  NSEvent(cgEvent: cgEvent).map { (subtype: Int($0.subtype.rawValue), data1: $0.data1) }
-              })
-        else { return nil }
-        self.init(subtype: fields.subtype, data1: fields.data1, flags: cgEvent.flags)
+        guard cgEvent.type.rawValue == systemDefined else { return nil }
+        self.init(subtype: Int(cgEvent.getIntegerValueField(subtypeField)),
+                  data1: Int(cgEvent.getIntegerValueField(data1Field)), flags: cgEvent.flags)
     }
 }
 
 /// NX_SYSDEFINED, the event type of media keys. `CGEventType` has no case for it.
 private let systemDefined = UInt32(NSEvent.EventType.systemDefined.rawValue)
+
+/// Where a system-defined event keeps the subtype and data1 that NSEvent reports. Apple documents
+/// neither field. If a later macOS moves them, no event decodes as a media key, and macOS handles the
+/// keys itself again.
+private let subtypeField = CGEventField(rawValue: 83)!
+private let data1Field = CGEventField(rawValue: 149)!
 
 /// What the C callback needs, shared with the tap's thread. `port` is set before the thread starts and
 /// `runLoop` before the thread signals that it has started. Both are only read after that.
