@@ -224,6 +224,7 @@ final class FaceUnlockService {
 
     /// Turns the camera on, matches frames against `template` until the rule accepts one or the scan time
     /// runs out, then turns the camera off. `progress` sees the evidence after each frame that did not match.
+    /// A camera that started but delivered no frame counts as unavailable, not as a scan that saw no face.
     private func scan(_ template: FaceTemplate, settings: FaceUnlockSettings,
                       progress: (ScanEvidence) -> Void = { _ in }) async -> Result<Float, ScanFailure> {
         guard let analyzer = await loadAnalyzer() else { return .failure(.cameraUnavailable) }
@@ -238,11 +239,14 @@ final class FaceUnlockService {
             camera.stop()
         }
         var evidence = ScanEvidence(threshold: settings.threshold, liveness: settings.liveness)
+        var sawFrame = false
         for await reading in camera.readings {
+            sawFrame = true
             if let score = evidence.add(FrameObservation(reading, against: template)) { return .success(score) }
             progress(evidence)
         }
-        return .failure(Task.isCancelled ? .interrupted : evidence.failure)
+        if Task.isCancelled { return .failure(.interrupted) }
+        return .failure(sawFrame ? evidence.failure : .cameraUnavailable)
     }
 
     /// Loads SFace off the main thread the first time a scan or enrollment needs it.

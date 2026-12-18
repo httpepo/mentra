@@ -8,6 +8,7 @@ enum ScanFailure: Error, Equatable {
     case notLive
     /// A face was in view but never matched on two frames in a row.
     case noMatch
+    /// The camera or the face model would not start, or the camera delivered no frame.
     case cameraUnavailable
     /// The keychain did not hand over the saved password.
     case passwordUnavailable
