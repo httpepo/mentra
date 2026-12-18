@@ -73,8 +73,8 @@ final class FaceUnlockService {
             MainActor.assumeIsolated { self?.refreshSetup() }
         })
         followLock()
-        lockChanged()
         loadFace()
+        lockChanged()
     }
 
     /// Re-reads the permissions and what the keychain holds. Reading whether an item exists never prompts.
