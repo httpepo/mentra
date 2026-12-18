@@ -16,7 +16,8 @@ final class LockStateMonitor {
     func start() {
         guard observers.isEmpty else { return }
         let distributed = DistributedNotificationCenter.default()
-        for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+        for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked",
+                     "com.apple.screenLockUIIsShown", "com.apple.screenLockUIIsHidden"] {
             observe(distributed, Notification.Name(name)) { $0.refresh() }
         }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -25,7 +26,16 @@ final class LockStateMonitor {
             monitor.isDisplayAsleep = false
             monitor.refresh()
         }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.refresh() }
         refresh()
+        // A missed unlock notification would leave lock-screen windows up, so check every second while locked.
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                if self.isLocked { self.apply(Self.sessionIsLocked()) }
+            }
+        }
     }
 
     /// The window server's own flag is the truth; the notifications only say when to look.
