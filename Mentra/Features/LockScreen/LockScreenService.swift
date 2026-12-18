@@ -15,11 +15,3 @@ final class LockScreenService {
 
     func start() {}
 }
-
-struct LockScreenSettingsPane: View {
-    let service: LockScreenService
-
-    var body: some View {
-        Form { Text("Lock screen settings will live here.") }.formStyle(.grouped)
-    }
-}
