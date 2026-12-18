@@ -10,6 +10,7 @@ import SwiftUI
 ///     post volume|brightness|power|airPods|focus
 ///     expand | collapse | hover on|off | page nowPlaying|weather|agent | dismiss
 ///     state /path/log.txt         append the first island's state
+///     agent working|needsYou|done|end   drive a sample Claude Code session
 @MainActor
 final class DebugCommands {
     private let hub: Hub
@@ -42,6 +43,7 @@ final class DebugCommands {
         case "collapse": model?.collapse()
         case "hover": model?.hoverChanged(argument == "on")
         case "page": if let page = IslandPage(rawValue: argument) { model?.page = page }
+        case "agent": hub.agent.preview(Self.agentEvents(argument))
         case "state":
             let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
@@ -53,6 +55,23 @@ final class DebugCommands {
                 try? handle.close()
             }
         default: NSLog("Mentra debug: unknown command \(command)")
+        }
+    }
+
+    /// One sample Claude Code session: `working`, `needsYou`, `done` or `end`.
+    private static func agentEvents(_ step: String) -> [AgentEvent] {
+        func event(_ kind: AgentEvent.Kind) -> AgentEvent {
+            AgentEvent(sessionID: "debug-session", time: .now, cwd: NSHomeDirectory() + "/Developer/Mentra",
+                       terminal: AgentTerminal(tty: "ttys001", bundleID: "com.apple.Terminal"), kind: kind)
+        }
+        switch step {
+        case "working":
+            return [event(.promptSubmitted),
+                    event(.toolStarted(ToolUse(name: "Edit", filePath: "/tmp/IslandView.swift", command: nil, description: nil)))]
+        case "needsYou": return [event(.notification(.request, message: "Claude needs your permission to use Bash"))]
+        case "done": return [event(.stopped)]
+        case "end": return [event(.sessionEnded)]
+        default: return []
         }
     }
 

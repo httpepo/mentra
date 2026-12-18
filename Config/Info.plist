@@ -29,7 +29,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Mentra</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Mentra uses this to control Music and Spotify and to bring your agent's terminal to the front.</string>
+	<string>Mentra uses this to show and change shuffle, repeat and favorites in Music and Spotify.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Mentra reads your AirPods' battery levels to show them in the notch when they connect.</string>
 	<key>NSLocationUsageDescription</key>

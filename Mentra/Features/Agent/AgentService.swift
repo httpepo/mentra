@@ -166,3 +166,14 @@ extension ClaudeSettings {
         ClaudeSettings(directory: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true))
     }
 }
+
+#if DEBUG
+extension AgentService {
+    /// Debug builds only: applies events as if Claude Code's hooks had fired, without touching Claude Code.
+    func preview(_ events: [AgentEvent]) {
+        var next = board
+        for event in events { next.apply(event) }
+        board = next
+    }
+}
+#endif
