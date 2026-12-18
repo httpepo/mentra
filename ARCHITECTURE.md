@@ -55,6 +55,14 @@ Since macOS 15.4, MediaRemote returns now-playing data only to Apple-signed clie
 
 Mentra reads two long-running child processes: the Now Playing bridge in perl, and `log stream`, which reports Focus changes. `FileHandle.bytes` serves every handle in the app from one reader. While one quiet pipe waits for data through it, every other read through it waits too. During development, the Focus history read waited 26 seconds behind the quiet `log stream` read, until that stream exited. Both readers now use `FileHandle.lines()` (`Mentra/Core/PipeLines.swift`), which reads each handle with its own readability handler.
 
+## Lock-screen windows live in a private Space
+
+macOS has no public API to draw over the lock screen. `LockScreenSpace` (`Mentra/Core/LockScreenSpace.swift`) creates one window-server Space at absolute level 400, above the lock screen's own Space, and moves lock-screen windows into it. Every window attached there is a borderless, non-activating panel that never becomes key, so the password field keeps keyboard focus.
+
+Two of the private functions involved, `SLSShowSpaces` and `SLSSpaceAddWindowsAndRemoveFromSpaces`, return nothing. An early version read a result from them and got a leftover register value. `attach` now asks the window server which Spaces hold the window, and reports success only when Mentra's Space is among them.
+
+`LockStateMonitor` (`Mentra/Core/LockStateMonitor.swift`) is the one source of truth for the lock state. It reads `CGSessionCopyCurrentDictionary()` and uses the lock notifications only as a cue to look again.
+
 ## Full screen is detected by Space type
 
 On a notched display, a maximized window has the same frame as a full-screen window, so window bounds cannot tell them apart. An early version hid the island whenever a maximized Safari window was in front. Mentra now asks the window server for the type of each display's current Space (`SLSCopyManagedDisplaySpaces`). Type 4 is a full-screen Space.

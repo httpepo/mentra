@@ -35,7 +35,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 
 ## Features
 
-- **Music.** Mentra shows what any app is playing: artwork, title, artist and a progress bar you can drag. Controls include previous, play or pause, next, a left button of your choice (shuffle, repeat or favorite), and an output device menu. Synced lyrics come from LRCLIB. The island takes the color of the artwork and closes a set time after you pause.
+- **Music.** Mentra shows what any app is playing: artwork, title, artist and a progress bar you can drag. Controls include previous, play or pause, next, a left button of your choice (shuffle, repeat or favorite), and an output device menu. Synced lyrics come from LRCLIB. The island takes the color of the artwork and closes a set time after you pause. When an album has Apple Music motion artwork, the music page plays it, muted and looped. Motion artwork needs an Apple Developer account: either enable MusicKit for Mentra's App ID, or paste a developer token under **Settings > Music**.
 - **Volume and brightness.** The keys show their level in the notch instead of the system HUD. Option and Shift together make finer steps. Without Accessibility access, Mentra still shows volume changes in the notch, next to the system HUD.
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
@@ -68,6 +68,7 @@ Mentra contacts these services:
 | `ipapi.co` | The weather page is on, **Use Precise Location** is off, and no city is chosen | Your IP address, to estimate your city |
 | `geocoding-api.open-meteo.com` | You search for a city | The name you type |
 | `lrclib.net` | **Show Lyrics** is on | The title, artist, album and length of the song |
+| `api.music.apple.com` | **Animated Artwork** is on and MusicKit or a developer token works | The title and artist of the song |
 
 Mentra writes these files:
 
