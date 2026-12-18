@@ -44,7 +44,7 @@ extension FaceLandmarks {
 
     /// A point's affine coordinates in the face's own frame, from the point between the eyes: `x` along
     /// the line to the right eye, in eye distances, and `y` toward the point between the mouth corners, as
-    /// a fraction of the way there. Tilting a flat photo is an affine map, so it leaves these unchanged.
+    /// a fraction of the way there. Tilting a flat photo is close to an affine map, which leaves these unchanged.
     func faceCoordinates(_ point: CGPoint) -> CGPoint? {
         let eyes = midpoint(leftEye, rightEye)
         let across = rightEye - leftEye
@@ -61,8 +61,8 @@ extension FaceLandmarks {
     }
 
     /// How open the eyes are: each eye outline's height over its width, averaged over both eyes, both
-    /// measured in `faceCoordinates`. A tilted photo squashes the eyes and the face alike, so only the
-    /// eyelids themselves move this.
+    /// measured in `faceCoordinates`. A tilted photo squashes the eyes and the face alike, so tilting moves
+    /// this far less than a blink does. Measured in image pixels, tilting a photo back could fake a blink.
     func eyeOpenness(leftOutline: [CGPoint], rightOutline: [CGPoint]) -> Double? {
         func heightOverWidth(_ outline: [CGPoint]) -> Double? {
             let local = outline.compactMap(faceCoordinates)
@@ -78,7 +78,8 @@ extension FaceLandmarks {
 }
 
 /// Head pose as the nose tip's `FaceLandmarks.faceCoordinates`: `yaw` sideways, `pitch` down the face.
-/// The nose stands out from the face, so turning the head moves it within that frame and a flat photo cannot.
+/// The nose stands out from the face, so turning the head moves it within that frame, and moving a flat
+/// photo barely does.
 struct FacePose: Codable, Equatable {
     var yaw: Double
     var pitch: Double
