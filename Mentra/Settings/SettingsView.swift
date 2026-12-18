@@ -29,17 +29,17 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     let hub: Hub
-    @State private var pane: SettingsPane? = .general
+    @Bindable var navigation: SettingsNavigation
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: $pane) { pane in
+            List(SettingsPane.allCases, selection: $navigation.pane) { pane in
                 Label(pane.title, systemImage: pane.symbolName).tag(pane)
             }
             .navigationSplitViewColumnWidth(180)
         } detail: {
             Group {
-                switch pane ?? .general {
+                switch navigation.pane ?? .general {
                 case .general: GeneralSettingsPane(hub: hub)
                 case .music: MusicSettingsPane(service: hub.nowPlaying)
                 case .overlays: OverlaysSettingsPane()
@@ -48,7 +48,7 @@ struct SettingsView: View {
                 case .about: AboutPane()
                 }
             }
-            .navigationTitle((pane ?? .general).title)
+            .navigationTitle((navigation.pane ?? .general).title)
         }
         .frame(width: 720, height: 540)
     }

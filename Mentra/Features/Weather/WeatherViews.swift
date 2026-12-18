@@ -270,7 +270,7 @@ private struct FailureMessage: View {
                 .frame(maxWidth: 360)
             HStack(spacing: 8) {
                 if failure == .locationUnavailable {
-                    PillButton("Open Settings") { SettingsWindowController.shared.show() }
+                    PillButton("Open Settings") { SettingsWindowController.shared.show(pane: .weather) }
                 }
                 PillButton("Try Again") { service.refresh() }
             }

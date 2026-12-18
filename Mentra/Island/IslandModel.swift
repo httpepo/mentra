@@ -67,7 +67,7 @@ final class IslandModel {
 
     var pages: [IslandPage] {
         var pages: [IslandPage] = [.nowPlaying]
-        if Prefs.get(Prefs.weatherPageEnabled) { pages.append(.weather) }
+        if hub.weather.config.isEnabled { pages.append(.weather) }
         if hub.agent.hasSessions { pages.append(.agent) }
         return pages
     }
