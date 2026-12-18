@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to Mentra are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Mentra follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-18
+
+### Added
+
+- The island. Mentra draws over the notch of each screen you choose and opens when you hover over it, or when you click it with **Expand on Hover** off. On a display without a notch, it draws a small pill at the top center instead. Two-finger swipes on the open island change pages: music, weather and agents.
+- Music from any app that plays: artwork, title, artist and a progress bar you can drag, with previous, play or pause, next, an output device menu, and a left button for shuffle, repeat or favorite in Music and Spotify. The island takes the color of the artwork and closes a set time after you pause. A sideways swipe on the small music island skips to the next or previous track.
+- Synced lyrics from LRCLIB.
+- Apple Music motion artwork, played muted and looped on the music page, through MusicKit or a developer token pasted under **Settings > Music**.
+- Volume and brightness keys that show their level in the notch instead of the system HUD, with finer steps while you hold Option and Shift. Without Accessibility access, the notch shows volume changes next to the system HUD.
+- Overlays for charger changes, low battery, the battery levels of AirPods when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on. Optional sounds when the Mac locks and unlocks.
+- A weather page from Open-Meteo with the current conditions, the next hours and a five-day layout, for your precise location, a city you choose, or the city of your IP address.
+- Claude Code sessions in the island and in the Agents pane: what each session is doing, which one needs your approval, and its terminal brought forward when you click it. Turning on **Claude Code** under **Settings > Agents** saves `~/.claude/settings.json` as `settings.json.mentra-backup`, then adds Mentra's hook. Turning it off removes exactly Mentra's entries.
+- An equalizer for each app: a six-band curve with presets and an automatic preamp, applied live to the sound of the app that plays through a Core Audio process tap, with a crossfade between curves and a peak limiter.
+- A Now Playing card above the password field of the lock screen, with the song, its progress and the playback controls. The card never takes keyboard focus.
+- Face Unlock. At the lock screen, **Unlock with Face** below the notch checks your face with the built-in camera and the SFace model, asks for a blink, and types your login password. The password and the measurements of your face stay in your login keychain. Face Unlock is off until you enroll your face, save your password and turn it on, and it works only for a set time after you lock, for at most three failed scans, and after you have unlocked once with your password since Mentra started.
+- A menu bar icon and a settings window with a pane for each feature, **Launch at Login**, **Hide in Full Screen**, **Hide from Screen Capture** and **Keep Display Awake**.
+- A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
+- The source code under the GNU General Public License v3.0.
+
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/httpepo/mentra/releases/tag/v1.0.0
