@@ -6,7 +6,7 @@ struct FaceEmbedding: Equatable {
 
     /// Nil when `raw` has no direction: all zeros, or not finite.
     init?(raw: [Float]) {
-        let length = raw.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        let length = Self.length(raw)
         guard length.isFinite, length > 0 else { return nil }
         values = raw.map { $0 / length }
     }
@@ -14,15 +14,21 @@ struct FaceEmbedding: Equatable {
     func similarity(to other: FaceEmbedding) -> Float {
         zip(values, other.values).reduce(0) { $0 + $1.0 * $1.1 }
     }
+
+    private static func length(_ values: [Float]) -> Float {
+        values.reduce(0) { $0 + $1 * $1 }.squareRoot()
+    }
 }
 
 extension FaceEmbedding: Codable {
+    /// Stored embeddings are already unit length. They come back exactly as saved, or not at all.
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        guard let embedding = FaceEmbedding(raw: try container.decode([Float].self)) else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Embedding has no direction")
+        let values = try container.decode([Float].self)
+        guard abs(Self.length(values) - 1) < 1e-3 else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Embedding is not unit length")
         }
-        self = embedding
+        self.values = values
     }
 
     func encode(to encoder: Encoder) throws {
