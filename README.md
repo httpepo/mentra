@@ -4,8 +4,28 @@ Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, r
 
 ## Requirements
 
-- macOS 15 or later. Mentra is built and tested on macOS 27.3 with Xcode 27.3.
+- macOS 15 or later, on Apple silicon or Intel. Mentra is built and tested on macOS 27.3 with Xcode 27.3.
 - A Mac with a notch. On other displays Mentra draws a small pill at the top center of the screen instead.
+
+## Install
+
+Download `Mentra-<version>.dmg` from the [latest release](https://github.com/httpepo/mentra/releases/latest), open it and drag Mentra to Applications. Apple notarized the app, which is signed with a Developer ID, so macOS opens it without a warning.
+
+With [Homebrew](https://brew.sh), run this command instead:
+
+```bash
+brew install --cask httpepo/tap/mentra
+```
+
+To update a Homebrew install, run `brew upgrade --cask mentra`. [CHANGELOG.md](CHANGELOG.md) lists the changes in each version.
+
+### Uninstall
+
+1. Under **Settings > Agents**, turn off **Claude Code**. Otherwise Claude Code keeps running Mentra's hook after Mentra is gone.
+2. Under **Settings > Face Unlock**, choose **Forget Face and Password…** to delete your saved password and face from the keychain.
+3. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
+
+To also remove Mentra's settings, caches and Claude Code hook folder, run `brew uninstall --zap --cask mentra` instead.
 
 ## Build and run
 
