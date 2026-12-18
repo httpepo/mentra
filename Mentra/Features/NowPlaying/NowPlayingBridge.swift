@@ -52,23 +52,17 @@ enum NowPlayingBridge {
         try process.run()
         defer { if process.isRunning { process.terminate() } }
 
-        try await withTaskCancellationHandler {
+        await withTaskCancellationHandler {
             var artwork: Artwork?
-            var line: [UInt8] = []
-            for try await byte in output.fileHandleForReading.bytes {
-                guard byte == UInt8(ascii: "\n") else {
-                    line.append(byte)
-                    continue
-                }
+            for await line in output.fileHandleForReading.lines() {
                 do {
-                    let report = try Report(bridgeLine: Data(line), now: Date(),
+                    let report = try Report(bridgeLine: line, now: Date(),
                                             uptime: ProcessInfo.processInfo.systemUptime, previousArtwork: artwork)
                     artwork = report.track?.artwork ?? artwork
                     yield(report)
                 } catch {
                     NSLog("Mentra: unreadable Now Playing line: \(error)")
                 }
-                line.removeAll(keepingCapacity: true)
             }
         } onCancel: {
             process.terminate()

@@ -11,6 +11,7 @@ struct OverlaysSettingsPane: View {
             } footer: {
                 Text("Overlays not ticked for Focus stay hidden while a Focus mode is on.")
             }
+            SystemSettingsSection()
         }
         .formStyle(.grouped)
     }

@@ -43,7 +43,7 @@ final class DebugCommands {
         case "hover": model?.hoverChanged(argument == "on")
         case "page": if let page = IslandPage(rawValue: argument) { model?.page = page }
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering)\n" } ?? "no island\n"
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)

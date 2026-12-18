@@ -101,9 +101,7 @@ private func focusHistory(window: String) async -> (status: FocusStatus?, modes:
 }
 
 /// Starts /usr/bin/log with `arguments` and returns it with its output, line by line, until it exits.
-/// FileHandle.bytes serves every handle in the app from one reader, so a quiet `log stream` read through it
-/// would hold up all the others; a readability handler reads this pipe on its own.
-private func launchLog(_ arguments: [String]) throws -> (Process, AsyncStream<String>) {
+private func launchLog(_ arguments: [String]) throws -> (Process, AsyncMapSequence<AsyncStream<Data>, String>) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
     process.arguments = arguments
@@ -111,33 +109,5 @@ private func launchLog(_ arguments: [String]) throws -> (Process, AsyncStream<St
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     try process.run()
-    let (lines, continuation) = AsyncStream.makeStream(of: String.self)
-    let splitter = LineSplitter()
-    output.fileHandleForReading.readabilityHandler = { handle in
-        let data = handle.availableData
-        if data.isEmpty {
-            handle.readabilityHandler = nil
-            continuation.finish()
-        } else {
-            for line in splitter.lines(appending: data) { continuation.yield(line) }
-        }
-    }
-    return (process, lines)
-}
-
-/// Cuts a byte stream into lines. Only one pipe's readability handler, which runs serially, uses each instance.
-private final class LineSplitter {
-    private var pending = Data()
-
-    func lines(appending data: Data) -> [String] {
-        pending.append(data)
-        var lines: [String] = []
-        var start = pending.startIndex
-        while let newline = pending[start...].firstIndex(of: UInt8(ascii: "\n")) {
-            lines.append(String(decoding: pending[start..<newline], as: UTF8.self))
-            start = pending.index(after: newline)
-        }
-        pending.removeSubrange(pending.startIndex..<start)
-        return lines
-    }
+    return (process, output.fileHandleForReading.lines().map { String(decoding: $0, as: UTF8.self) })
 }
