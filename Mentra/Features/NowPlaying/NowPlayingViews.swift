@@ -103,6 +103,12 @@ private struct TrackPanel: View {
         let lyrics: SyncedLyrics? = if showLyrics, case .found(let lyrics)? = service.lyrics[track.key] { lyrics } else { nil }
         HStack(spacing: 18) {
             ArtworkView(artwork: track.artwork, side: 112, cornerRadius: 16)
+                .overlay {
+                    if case .ready(let url) = service.animatedArtwork.motionArt(for: track) {
+                        MotionArtworkView(url: url, side: 112, cornerRadius: 16, isPlaying: service.playback.isPlaying)
+                            .id(url)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
                 .id(track.artwork?.data)
                 .transition(.opacity)

@@ -47,7 +47,98 @@ struct MusicSettingsPane: View {
             } footer: {
                 Text("Match Song Color tints the level bars and the progress bar with a color from the artwork. Lyrics come from LRCLIB. To find them, Mentra sends the song's title, artist, album and length to lrclib.net.")
             }
+
+            AnimatedArtworkSection(artwork: service.animatedArtwork)
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct AnimatedArtworkSection: View {
+    let artwork: AnimatedArtwork
+    @AppStorage(Prefs.animatedArtwork) private var isOn: Bool
+    @State private var draft = ""
+
+    var body: some View {
+        Section {
+            Toggle("Animated Artwork", isOn: $isOn)
+            LabeledContent("Status") { AccessStatus(access: artwork.access) }
+            SecureField("Developer Token", text: $draft, prompt: Text("Paste a token"))
+            if let problem = draftProblem {
+                Text(problem).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Text(savedTokenSummary).foregroundStyle(.secondary)
+                Spacer()
+                Button("Remove") { artwork.removeToken() }
+                    .disabled(artwork.savedToken == nil)
+                Button("Save") {
+                    guard let token = usableDraft else { return }
+                    artwork.saveToken(token)
+                    draft = ""
+                }
+                .disabled(usableDraft == nil)
+            }
+        } header: {
+            Text("Animated Artwork")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("When Apple Music has motion artwork for the album, the open island plays it instead of the still cover. Mentra gets it through MusicKit, which needs Mentra signed with a team whose App ID has the MusicKit App Service, or through a developer token you make with your own MusicKit key. Mentra sends the song's title and artist to Apple to find the motion artwork.")
+                HStack(spacing: 12) {
+                    Link("Setting Up MusicKit", destination: URL(string: "https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api")!)
+                    Link("Making a Developer Token", destination: URL(string: "https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens")!)
+                }
+            }
+        }
+        .task { artwork.checkAccessIfNeeded() }
+    }
+
+    /// The pasted token when Save can store it: well formed and not expired.
+    private var usableDraft: DeveloperToken? {
+        DeveloperToken(draft).flatMap { $0.expires > .now ? $0 : nil }
+    }
+
+    private var draftProblem: String? {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let token = DeveloperToken(draft) else {
+            return "This is not a developer token. Paste the whole JWT: three parts separated by dots, signed with ES256."
+        }
+        return token.expires > .now ? nil : "This token expired on \(token.expires.formatted(date: .abbreviated, time: .omitted))."
+    }
+
+    private var savedTokenSummary: String {
+        guard let token = artwork.savedToken else { return "No token saved" }
+        let date = token.expires.formatted(date: .abbreviated, time: .omitted)
+        return token.expires > .now ? "Token saved, valid until \(date)" : "The saved token expired on \(date)"
+    }
+}
+
+private struct AccessStatus: View {
+    let access: AppleMusicAccess
+
+    var body: some View {
+        switch access {
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Checking…")
+            }
+        case .ready(.musicKit):
+            Label("Working through MusicKit", systemImage: "checkmark.circle.fill")
+        case .ready(.developerToken):
+            Label("Working through your developer token", systemImage: "checkmark.circle.fill")
+        case .notSetUp(let musicKitError):
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Not set up")
+                Text("MusicKit: \(musicKitError)").font(.caption).foregroundStyle(.secondary)
+            }
+        case .tokenExpired(let date):
+            Label("The developer token expired on \(date.formatted(date: .abbreviated, time: .omitted))",
+                  systemImage: "exclamationmark.triangle.fill")
+        case .tokenRejected:
+            Label("Apple Music rejected the developer token", systemImage: "exclamationmark.triangle.fill")
+        case .unreachable:
+            Label("Could not reach Apple Music to check the token", systemImage: "wifi.exclamationmark")
+        }
     }
 }

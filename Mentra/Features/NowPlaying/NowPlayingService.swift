@@ -12,6 +12,7 @@ final class NowPlayingService {
     /// Shuffle, repeat and favorite of the playing app, read while the expanded island shows it.
     private(set) var modes: PlayerModes?
     let outputs = AudioOutputs()
+    let animatedArtwork = AnimatedArtwork()
 
     /// The bridge's latest report, before the Source preference filters it.
     @ObservationIgnored private var latest: Report = .nothing
@@ -113,7 +114,10 @@ final class NowPlayingService {
         let songChanged = next.track?.key != playback.track?.key
         if next != playback { playback = next }
         scheduleExpiry()
-        if songChanged { lookUpLyrics() }
+        if songChanged {
+            lookUpLyrics()
+            animatedArtwork.follow(playback.track, enabled: settings.animatedArtwork)
+        }
     }
 
     private func scheduleExpiry() {
@@ -132,6 +136,7 @@ final class NowPlayingService {
         settings = current
         update()
         lookUpLyrics()
+        animatedArtwork.follow(playback.track, enabled: settings.animatedArtwork)
     }
 
     private func lookUpLyrics() {
@@ -151,10 +156,12 @@ private struct MusicSettings: Equatable {
     var source: MusicSource
     var collapse: PauseCollapse
     var showLyrics: Bool
+    var animatedArtwork: Bool
 
     static var current: MusicSettings {
         MusicSettings(source: Prefs.get(Prefs.musicSource),
                       collapse: Prefs.get(Prefs.collapseOnPause),
-                      showLyrics: Prefs.get(Prefs.showLyrics))
+                      showLyrics: Prefs.get(Prefs.showLyrics),
+                      animatedArtwork: Prefs.get(Prefs.animatedArtwork))
     }
 }
