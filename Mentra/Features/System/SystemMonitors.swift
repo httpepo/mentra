@@ -4,13 +4,16 @@ import Foundation
 @MainActor
 final class SystemMonitors {
     private let power: PowerMonitor
+    private let focus: FocusMonitor
 
     init(overlays: OverlayCenter) {
         power = PowerMonitor(overlays: overlays)
+        focus = FocusMonitor(overlays: overlays)
     }
 
     func start() {
         power.start()
+        focus.start()
     }
 }
 
@@ -22,15 +25,4 @@ struct AirPodsEvent: OverlayPayload {
     var meter: Double? { nil }
 
     static let sample = AirPodsEvent(name: "AirPods Pro")
-}
-
-struct FocusEvent: OverlayPayload {
-    var name: String
-    var isOn: Bool
-
-    var symbolName: String { "moon.fill" }
-    var title: String { isOn ? name : "\(name) Off" }
-    var meter: Double? { nil }
-
-    static let sample = FocusEvent(name: "Do Not Disturb", isOn: true)
 }

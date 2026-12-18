@@ -66,9 +66,49 @@ struct AirPodsOverlayView: View {
     var body: some View { GenericOverlayView(payload: event, metrics: metrics) }
 }
 
+/// Focus in the `hud` island: the mode's symbol in its tint on the left, its name or "Off" on the right.
 struct FocusOverlayView: View {
     let event: FocusEvent
     let metrics: NotchMetrics
+    @State private var bounces = 0
 
-    var body: some View { GenericOverlayView(payload: event, metrics: metrics) }
+    var body: some View {
+        CompactWings(metrics: metrics, wing: metrics.hudWing) {
+            Image(systemName: event.mode.symbolName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(event.isOn ? event.mode.tint.color : .white.opacity(0.4))
+                .symbolEffect(.bounce, value: bounces)
+        } trailing: {
+            Text(event.isOn ? event.mode.name : "Off")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(event.isOn ? 0.9 : 0.6))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, 4)
+        }
+        .task(id: event) {
+            if event.isOn { bounces += 1 }
+        }
+    }
+}
+
+extension FocusTint {
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .mint: .mint
+        case .teal: .teal
+        case .cyan: .cyan
+        case .blue: .blue
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .brown: .brown
+        case .gray: .gray
+        }
+    }
 }
