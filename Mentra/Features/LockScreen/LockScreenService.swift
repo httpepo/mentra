@@ -13,6 +13,9 @@ final class LockScreenService {
     private var holdEnd: Date?
     private var holdTimer: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
+    #if DEBUG
+    private var preview: LockScreenPanel?
+    #endif
 
     init(lock: LockStateMonitor, nowPlaying: NowPlayingService) {
         self.lock = lock
@@ -28,6 +31,21 @@ final class LockScreenService {
         }
         observe()
     }
+
+    #if DEBUG
+    /// Debug builds only: shows the card as an ordinary floating panel at the spot it takes on `screen`'s lock
+    /// screen, without ever going above the lock screen. Nil removes it. The card shows the song that is playing.
+    func previewCard(on screen: NSScreen?) {
+        preview?.orderOut(nil)
+        preview = nil
+        guard let screen else { return }
+        let panel = LockScreenPanel(nowPlaying: nowPlaying)
+        panel.level = .floating
+        panel.place(CardGeometry(screen: screen.frame, offset: LockScreenSettings.current.offset))
+        panel.orderFrontRegardless()
+        preview = panel
+    }
+    #endif
 
     /// Applies the current inputs, then runs again after the next change to the lock or the playback.
     private func observe() {
