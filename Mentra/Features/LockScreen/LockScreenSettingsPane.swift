@@ -31,7 +31,7 @@ struct LockScreenSettingsPane: View {
             } header: {
                 Text("Card")
             } footer: {
-                Text("Built-in Display falls back to the main display when the lid is closed. Lyrics also need Show Lyrics in Music.")
+                Text("Built-in Display falls back to the main display when the lid is closed. To find lyrics, Mentra sends the song's title, artist, album and length to lrclib.net.")
             }
             .disabled(!showCard)
 

@@ -28,9 +28,8 @@ final class EqualizerService {
     /// Apps that have played, newest first.
     private(set) var recentApps: [String] = []
 
-    private let findNowPlaying: @MainActor () -> NowPlayingService?
+    private let nowPlaying: NowPlayingService
     private let graph = EQAudioGraph()
-    @ObservationIgnored private var nowPlaying: NowPlayingService?
     /// The app that played last. Now Playing can collapse a paused song at once, so the pause grace period runs
     /// on the time Mentra saw it stop.
     @ObservationIgnored private var lastPlayed: PlayingApp?
@@ -51,18 +50,8 @@ final class EqualizerService {
     @ObservationIgnored private var nextRequestID = 0
 
     /// Follows `nowPlaying` for the app to equalize.
-    convenience init(nowPlaying: NowPlayingService) {
-        self.init(findNowPlaying: { nowPlaying })
-    }
-
-    /// Hub builds the service without Now Playing. Until Hub passes it in, `start()` finds it through the hub
-    /// that AppDelegate hands the settings window before starting the hub.
-    convenience init() {
-        self.init(findNowPlaying: { SettingsWindowController.shared.hub?.nowPlaying })
-    }
-
-    private init(findNowPlaying: @escaping @MainActor () -> NowPlayingService?) {
-        self.findNowPlaying = findNowPlaying
+    init(nowPlaying: NowPlayingService) {
+        self.nowPlaying = nowPlaying
     }
 
     /// Reads the preferences and starts following playback and the audio hardware. Never prompts: when macOS has
@@ -70,7 +59,6 @@ final class EqualizerService {
     func start() {
         guard !started else { return }
         started = true
-        nowPlaying = findNowPlaying()
         isEnabled = Prefs.get(Prefs.equalizerEnabled)
         profiles = EQProfiles(json: Prefs.get(Prefs.equalizerProfiles))
         recentApps = Self.recentApps(from: Prefs.get(Prefs.equalizerRecentApps))
@@ -252,10 +240,6 @@ final class EqualizerService {
     // MARK: Inputs
 
     private func followNowPlaying() {
-        guard let nowPlaying else {
-            NSLog("Mentra: equalizer has no Now Playing service to follow")
-            return
-        }
         let playback = withObservationTracking {
             nowPlaying.playback
         } onChange: { [weak self] in

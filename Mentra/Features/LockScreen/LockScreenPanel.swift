@@ -44,8 +44,6 @@ private struct LiveCard: View {
     let nowPlaying: NowPlayingService
     let scale: CGFloat
     @AppStorage(Prefs.lockScreenShowLyrics) private var showLyrics: Bool
-    /// Music settings own the lyrics lookup.
-    @AppStorage(Prefs.showLyrics) private var lyricsLookedUp: Bool
 
     var body: some View {
         let playback = nowPlaying.playback
@@ -61,7 +59,7 @@ private struct LiveCard: View {
     }
 
     private func lyrics(of track: Track) -> SyncedLyrics? {
-        guard showLyrics, lyricsLookedUp, case .found(let lyrics)? = nowPlaying.lyrics[track.key] else { return nil }
+        guard showLyrics, case .found(let lyrics)? = nowPlaying.lyrics[track.key] else { return nil }
         return lyrics
     }
 

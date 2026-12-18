@@ -29,7 +29,7 @@ final class Hub {
         self.lock = lock
         lockScreen = LockScreenService(lock: lock, nowPlaying: nowPlaying)
         faceUnlock = FaceUnlockService(lock: lock)
-        equalizer = EqualizerService()
+        equalizer = EqualizerService(nowPlaying: nowPlaying)
         hud = HUDService(overlays: overlays)
         system = SystemMonitors(overlays: overlays)
     }

@@ -140,7 +140,7 @@ final class NowPlayingService {
     }
 
     private func lookUpLyrics() {
-        guard settings.showLyrics, let song = playback.track?.key, lyrics[song] == nil,
+        guard settings.wantsLyrics, let song = playback.track?.key, lyrics[song] == nil,
               !lyricsInFlight.contains(song) else { return }
         lyricsInFlight.insert(song)
         Task {
@@ -155,13 +155,14 @@ final class NowPlayingService {
 private struct MusicSettings: Equatable {
     var source: MusicSource
     var collapse: PauseCollapse
-    var showLyrics: Bool
+    /// Lyrics are fetched when any place that shows them wants them: the music page or the lock screen.
+    var wantsLyrics: Bool
     var animatedArtwork: Bool
 
     static var current: MusicSettings {
         MusicSettings(source: Prefs.get(Prefs.musicSource),
                       collapse: Prefs.get(Prefs.collapseOnPause),
-                      showLyrics: Prefs.get(Prefs.showLyrics),
+                      wantsLyrics: Prefs.get(Prefs.showLyrics) || Prefs.get(Prefs.lockScreenShowLyrics),
                       animatedArtwork: Prefs.get(Prefs.animatedArtwork))
     }
 }
