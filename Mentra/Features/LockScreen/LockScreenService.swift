@@ -125,18 +125,20 @@ final class LockScreenService {
     private func hide(fadingFor fade: TimeInterval) {
         switch stage {
         case .hidden:
-            return
-        case .leaving(let panel, let removal):
-            guard fade == 0 else { return }
-            removal.cancel()
+            break
+        case .shown(let panel) where fade == 0:
             remove(panel)
         case .shown(let panel):
-            guard fade > 0 else { return remove(panel) }
             stage = .leaving(panel, Task { [weak self] in
                 try? await Task.sleep(for: .seconds(fade))
                 guard !Task.isCancelled else { return }
                 self?.remove(panel)
             })
+        case .leaving(let panel, let removal) where fade == 0:
+            removal.cancel()
+            remove(panel)
+        case .leaving:
+            break
         }
     }
 
