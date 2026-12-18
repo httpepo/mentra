@@ -103,3 +103,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/make-icon.swift` | Redraws the app icon into the asset catalog. |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the island works and why it is built that way.
+
+## License
+
+Mentra is free software under the [GNU General Public License v3.0](LICENSE). You can use, study, share and change it. A changed version that you distribute must stay under the same license and come with its source code. The SFace face recognition model keeps its own license, Apache 2.0, as [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) describes.
