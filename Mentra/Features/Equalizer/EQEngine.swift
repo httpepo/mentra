@@ -22,6 +22,11 @@ struct PlayingApp: Equatable {
     let target: EQTarget
     /// Nil while it plays.
     let pausedSince: Date?
+
+    /// Playing, or paused for less than the grace period.
+    func isAudible(at now: Date) -> Bool {
+        pausedSince.map { now < $0 + EngineGoal.pauseGrace } ?? true
+    }
 }
 
 /// The system's default output device, as the engine plays through it.
@@ -127,8 +132,7 @@ enum EngineGoal: Equatable {
             self = .idle(.parked(.asleep))
             return
         }
-        guard let playing = inputs.playing,
-              playing.pausedSince.map({ inputs.now < $0 + Self.pauseGrace }) ?? true else {
+        guard let playing = inputs.playing, playing.isAudible(at: inputs.now) else {
             self = .idle(.parked(.nothingPlaying))
             return
         }
