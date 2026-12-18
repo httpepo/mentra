@@ -1,0 +1,149 @@
+import SwiftUI
+
+/// The root of every island window: the black notch shape, sized for the current presentation,
+/// with that presentation's content inside it.
+struct IslandView: View {
+    let model: IslandModel
+
+    var body: some View {
+        let size = model.islandSize
+        let body = model.metrics.size(for: size)
+        let radii = model.metrics.radii(for: size)
+        ZStack(alignment: .top) {
+            NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+                .fill(.black)
+                .frame(width: body.width + 2 * radii.top, height: body.height)
+                .shadow(color: .black.opacity(size == .notch ? 0 : 0.45), radius: size == .expanded ? 18 : 8, y: 3)
+
+            IslandContent(model: model)
+                .frame(width: body.width, height: body.height)
+                .clipShape(.rect(bottomLeadingRadius: radii.bottom, bottomTrailingRadius: radii.bottom))
+
+            if model.hub.isCalibrating {
+                let notch = model.metrics.size(for: .notch)
+                let notchRadii = model.metrics.radii(for: .notch)
+                NotchShape(topRadius: notchRadii.top, bottomRadius: notchRadii.bottom)
+                    .stroke(.red, lineWidth: 1.5)
+                    .frame(width: notch.width + 2 * notchRadii.top, height: notch.height)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.tap() }
+        .contextMenu {
+            Button("Settings…") { SettingsWindowController.shared.show() }
+            Button("Quit Mentra") { NSApp.terminate(nil) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: size)
+        .animation(.smooth(duration: 0.28), value: model.presentation.contentID)
+    }
+}
+
+private struct IslandContent: View {
+    let model: IslandModel
+
+    var body: some View {
+        let presentation = model.presentation
+        ZStack {
+            switch presentation {
+            case .idle:
+                Color.clear
+            case .overlay(let overlay):
+                OverlayView(overlay: overlay, metrics: model.metrics)
+            case .activity(let activity):
+                ActivityView(activity: activity, hub: model.hub, metrics: model.metrics)
+            case .expanded(let page):
+                ExpandedView(model: model, page: page)
+            }
+        }
+        .id(presentation.contentID)
+        .transition(.blurReplace)
+    }
+}
+
+/// Routes each overlay to its feature's view.
+struct OverlayView: View {
+    let overlay: Overlay
+    let metrics: NotchMetrics
+
+    var body: some View {
+        switch overlay {
+        case .volume(let event): VolumeOverlayView(event: event, metrics: metrics)
+        case .brightness(let event): BrightnessOverlayView(event: event, metrics: metrics)
+        case .power(let event): PowerOverlayView(event: event, metrics: metrics)
+        case .airPods(let event): AirPodsOverlayView(event: event, metrics: metrics)
+        case .focus(let event): FocusOverlayView(event: event, metrics: metrics)
+        }
+    }
+}
+
+/// Routes each live activity to its feature's compact view.
+struct ActivityView: View {
+    let activity: LiveActivity
+    let hub: Hub
+    let metrics: NotchMetrics
+
+    var body: some View {
+        switch activity {
+        case .nowPlaying: NowPlayingCompactView(service: hub.nowPlaying, metrics: metrics)
+        case .agent: AgentCompactView(service: hub.agent, metrics: metrics)
+        }
+    }
+}
+
+/// Lays compact content out beside the notch: `leading` in the left wing, `trailing` in the right.
+struct CompactWings<Leading: View, Trailing: View>: View {
+    let metrics: NotchMetrics
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            leading.frame(width: metrics.wing, height: metrics.notch.height)
+            Spacer(minLength: 0)
+            trailing.frame(width: metrics.wing, height: metrics.notch.height)
+        }
+    }
+}
+
+/// A compact overlay drawn from the generic payload facts: symbol on the left, level or title on the right.
+struct GenericOverlayView: View {
+    let payload: any OverlayPayload
+    let metrics: NotchMetrics
+
+    var body: some View {
+        CompactWings(metrics: metrics) {
+            Image(systemName: payload.symbolName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+        } trailing: {
+            if let meter = payload.meter {
+                LevelBar(level: meter).frame(width: metrics.wing - 18, height: 5)
+            } else {
+                Text(payload.title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+/// A thin rounded progress bar.
+struct LevelBar: View {
+    var level: Double
+    var tint: Color = .white
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.18))
+                Capsule().fill(tint).frame(width: max(proxy.size.height, proxy.size.width * min(max(level, 0), 1)))
+            }
+        }
+        .animation(.snappy(duration: 0.18), value: level)
+    }
+}

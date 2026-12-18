@@ -1,0 +1,81 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+
+/// Debug builds only: lets scripts drive the island and snapshot it without screen-recording access.
+/// Post the distributed notification "app.mentra.debug" with a command string as its object
+/// (Tools/mentra-debug.sh does this):
+///
+///     snapshot /path/out.png     render the first island as it is now
+///     post volume|brightness|power|airPods|focus
+///     expand | collapse | hover on|off | page nowPlaying|weather|agent | dismiss
+///     state /path/log.txt         append the first island's state
+@MainActor
+final class DebugCommands {
+    private let hub: Hub
+    private let islands: () -> [IslandModel]
+    private var observer: NSObjectProtocol?
+
+    init(hub: Hub, islands: @escaping () -> [IslandModel]) {
+        self.hub = hub
+        self.islands = islands
+        observer = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("app.mentra.debug"), object: nil, queue: .main
+        ) { [weak self] note in
+            guard let command = note.object as? String else { return }
+            MainActor.assumeIsolated { self?.run(command) }
+        }
+    }
+
+    private func run(_ command: String) {
+        let parts = command.split(separator: " ", maxSplits: 1).map(String.init)
+        let argument = parts.count > 1 ? parts[1] : ""
+        let model = islands().first
+        switch parts.first {
+        case "snapshot": if let model { snapshot(model, to: argument) }
+        case "post":
+            if let overlay = Overlay.samples.first(where: { $0.kind.rawValue == argument }) {
+                hub.overlays.post(overlay, force: true)
+            }
+        case "dismiss": hub.overlays.dismiss()
+        case "expand": model?.expand()
+        case "collapse": model?.collapse()
+        case "hover": model?.hoverChanged(argument == "on")
+        case "page": if let page = IslandPage(rawValue: argument) { model?.page = page }
+        case "state":
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering)\n" } ?? "no island\n"
+            if let handle = FileHandle(forWritingAtPath: argument) ?? {
+                FileManager.default.createFile(atPath: argument, contents: nil)
+                return FileHandle(forWritingAtPath: argument)
+            }() {
+                handle.seekToEndOfFile()
+                handle.write(Data(line.utf8))
+                try? handle.close()
+            }
+        default: NSLog("Mentra debug: unknown command \(command)")
+        }
+    }
+
+    private func snapshot(_ model: IslandModel, to path: String) {
+        let canvas = model.metrics.canvas
+        let view = ZStack(alignment: .top) {
+            LinearGradient(colors: [Color(white: 0.82), Color(white: 0.62)], startPoint: .top, endPoint: .bottom)
+            Color(white: 0.92).frame(height: model.metrics.notch.height)
+            IslandView(model: model)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        let url = URL(fileURLWithPath: path)
+        guard let image = renderer.cgImage,
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            try? "ImageRenderer returned no image for \(model.presentation.contentID)"
+                .write(to: url.appendingPathExtension("err"), atomically: true, encoding: .utf8)
+            return
+        }
+        do { try png.write(to: url) } catch {
+            try? "\(error)".write(to: url.appendingPathExtension("err"), atomically: true, encoding: .utf8)
+        }
+    }
+}
+#endif

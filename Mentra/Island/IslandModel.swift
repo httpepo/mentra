@@ -1,0 +1,124 @@
+import AppKit
+import Observation
+
+enum IslandPage: String, CaseIterable, Identifiable {
+    case nowPlaying, weather, agent
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .nowPlaying: "Now Playing"
+        case .weather: "Weather"
+        case .agent: "Agents"
+        }
+    }
+}
+
+/// One island window's state. What it shows is derived, never stored twice:
+/// the user's intent (hovering, expanded, page) plus the shared hub decide `presentation`.
+@MainActor
+@Observable
+final class IslandModel {
+    enum Presentation: Equatable {
+        case idle
+        case overlay(Overlay)
+        case activity(LiveActivity)
+        case expanded(IslandPage)
+
+        /// Content with the same identity updates in place; a new identity cross-fades.
+        var contentID: String {
+            switch self {
+            case .idle: "idle"
+            case .overlay(let overlay): "overlay.\(overlay.kind.rawValue)"
+            case .activity(let activity): "activity.\(activity)"
+            case .expanded(let page): "expanded.\(page.rawValue)"
+            }
+        }
+    }
+
+    let hub: Hub
+    var metrics: NotchMetrics
+    private(set) var isHovering = false
+    private(set) var isExpanded = false
+    var page: IslandPage = .nowPlaying
+
+    @ObservationIgnored private var hoverTask: Task<Void, Never>?
+
+    init(hub: Hub, metrics: NotchMetrics) {
+        self.hub = hub
+        self.metrics = metrics
+    }
+
+    var presentation: Presentation {
+        if isExpanded { return .expanded(pages.contains(page) ? page : .nowPlaying) }
+        if let overlay = hub.overlays.current { return .overlay(overlay) }
+        if let activity = hub.primaryActivity { return .activity(activity) }
+        return .idle
+    }
+
+    var islandSize: IslandSize {
+        switch presentation {
+        case .idle: .notch
+        case .overlay(let overlay): overlay.kind.islandSize
+        case .activity: .compact
+        case .expanded: .expanded
+        }
+    }
+
+    var pages: [IslandPage] {
+        var pages: [IslandPage] = [.nowPlaying]
+        if Prefs.get(Prefs.weatherPageEnabled) { pages.append(.weather) }
+        if hub.agent.hasSessions { pages.append(.agent) }
+        return pages
+    }
+
+    // MARK: Intent
+
+    func hoverChanged(_ hovering: Bool) {
+        guard hovering != isHovering else { return }
+        isHovering = hovering
+        hoverTask?.cancel()
+        guard Prefs.get(Prefs.expandOnHover) else { return }
+        if hovering, !isExpanded {
+            hoverTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(120))
+                guard let self, !Task.isCancelled, self.isHovering else { return }
+                self.expand()
+            }
+        } else if !hovering, isExpanded {
+            hoverTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(380))
+                guard let self, !Task.isCancelled, !self.isHovering else { return }
+                self.collapse()
+            }
+        }
+    }
+
+    func tap() {
+        if !isExpanded { expand() }
+    }
+
+    func expand() {
+        guard !isExpanded else { return }
+        if hub.primaryActivity == .agent { page = .agent }
+        isExpanded = true
+        if Prefs.get(Prefs.haptics) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+    }
+
+    func collapse() {
+        hoverTask?.cancel()
+        isExpanded = false
+    }
+
+    /// Moves `step` pages along (positive = next), wrapping around.
+    func flip(by step: Int) {
+        let pages = pages
+        guard pages.count > 1, let index = pages.firstIndex(of: page) ?? pages.firstIndex(of: .nowPlaying) else { return }
+        page = pages[(index + step + pages.count) % pages.count]
+        if Prefs.get(Prefs.haptics) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+}
