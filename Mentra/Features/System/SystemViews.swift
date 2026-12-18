@@ -59,11 +59,85 @@ private struct BatteryGlyph: View {
     }
 }
 
+/// Bluetooth headphones in the `medium` card: the model, its name, and a ring per battery.
 struct AirPodsOverlayView: View {
     let event: AirPodsEvent
     let metrics: NotchMetrics
+    @State private var bounces = 0
 
-    var body: some View { GenericOverlayView(payload: event, metrics: metrics) }
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: event.model.symbolName)
+                .font(.system(size: 30))
+                .foregroundStyle(.white)
+                .frame(width: 48)
+                .symbolEffect(.bounce, value: bounces)
+                .onAppear { bounces += 1 }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text("Connected")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            BatteryRings(battery: event.battery)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, metrics.notch.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct BatteryRings: View {
+    let battery: HeadphoneBattery
+
+    var body: some View {
+        HStack(spacing: 12) {
+            switch battery {
+            case .unknown:
+                EmptyView()
+            case .buds(let left, let right, let chargingCase):
+                BatteryRing(label: "L", level: left)
+                BatteryRing(label: "R", level: right)
+                if let chargingCase { BatteryRing(label: "Case", level: chargingCase) }
+            case .single(let level):
+                BatteryRing(label: "Battery", level: level)
+            }
+        }
+        .animation(.smooth(duration: 0.4), value: battery)
+    }
+}
+
+private struct BatteryRing: View {
+    let label: String
+    let level: Int?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle()
+                    .stroke(.white.opacity(0.14), lineWidth: 3.5)
+                if let level {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(level) / 100)
+                        .stroke(level <= BatterySnapshot.lowPercent ? Color.red : .white,
+                                style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                Text(level.map(String.init) ?? "–")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 34, height: 34)
+            Text(label)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+        }
+    }
 }
 
 /// Focus in the `hud` island: the mode's symbol in its tint on the left, its name or "Off" on the right.
