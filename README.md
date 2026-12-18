@@ -59,7 +59,7 @@ macOS asks for each permission the first time a feature needs it, never at launc
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
 | Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps |
 
-A locally signed build changes its code identity on every build, so an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and choose **Grant Access…**:
+Permissions carry over from build to build while the signing certificate stays the same. After a change of certificate, an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and choose **Grant Access…**:
 
 ```bash
 tccutil reset Accessibility app.mentra.Mentra
@@ -88,7 +88,7 @@ Face images, face measurements and your password never leave your Mac. The equal
 
 ## Signing
 
-The project signs to run locally, so it builds without an Apple developer account. A locally signed app gets a new code identity on every build, and macOS then asks again for permissions such as Accessibility. It also asks once to let the new build read Face Unlock's keychain items. To keep permissions across builds, or to share the app, choose your team under **Signing & Capabilities** for the **Mentra** target.
+Both targets sign with the Apple Development certificate of team `2QB643XL72`, so each new build keeps its permissions and its access to Face Unlock's keychain items. To build on a Mac without that certificate, choose your own team, or **Sign to Run Locally**, under **Signing & Capabilities** for the **Mentra** and **MentraBridge** targets. A locally signed app gets a new code identity on every build, so macOS asks again for permissions such as Accessibility, and once more for each new build to read Face Unlock's keychain items.
 
 ## Developer tools
 
