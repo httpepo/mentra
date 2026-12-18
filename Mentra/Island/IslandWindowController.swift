@@ -105,9 +105,17 @@ final class IslandWindowController {
         model.collapse()
     }
 
+    /// A sideways swipe changes page on the open island, and skips tracks on the compact music island.
     private func scrolled(_ event: NSEvent) {
-        guard event.window === panel, model.isExpanded, let step = swipe.feed(event) else { return }
-        model.flip(by: step)
+        guard event.window === panel, let step = swipe.feed(event) else { return }
+        switch model.presentation {
+        case .expanded:
+            model.flip(by: step)
+        case .activity(.nowPlaying):
+            if step > 0 { model.hub.nowPlaying.nextTrack() } else { model.hub.nowPlaying.previousTrack() }
+        default:
+            break
+        }
     }
 
     // MARK: Full screen

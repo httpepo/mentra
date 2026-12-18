@@ -151,7 +151,9 @@ struct LevelBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.18))
-                Capsule().fill(tint).frame(width: max(proxy.size.height, proxy.size.width * min(max(level, 0), 1)))
+                // An empty track at zero, not a dot, so a muted level reads as empty.
+                Capsule().fill(tint)
+                    .frame(width: level <= 0 ? 0 : max(proxy.size.height, proxy.size.width * min(level, 1)))
             }
         }
         .animation(.snappy(duration: 0.18), value: level)
