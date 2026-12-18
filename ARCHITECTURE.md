@@ -51,6 +51,10 @@ Every preference is a `PrefKey` with a name and a default, declared as a `static
 
 Since macOS 15.4, MediaRemote returns now-playing data only to Apple-signed clients. A test on macOS 27.3 confirmed it: Mentra's own process gets an empty dictionary, while the same code loaded into `/usr/bin/perl` reads the title, artist, timing and source app. So the `MentraBridge` framework is built as a separate target, embedded in the app, and loaded by `/usr/bin/perl` through `DynaLoader`. It streams JSON lines that Mentra parses into typed values at that boundary. `Tools/NowPlayingProbe` publishes a silent fake track, so you can test this path without playing audio.
 
+## Child processes are read line by line, never with `FileHandle.bytes`
+
+Mentra reads two long-running child processes: the Now Playing bridge in perl, and `log stream`, which reports Focus changes. `FileHandle.bytes` serves every handle in the app from one reader. While one quiet pipe waits for data through it, every other read through it waits too. During development, the Focus history read waited 26 seconds behind the quiet `log stream` read, until that stream exited. Both readers now use `FileHandle.lines()` (`Mentra/Core/PipeLines.swift`), which reads each handle with its own readability handler.
+
 ## Full screen is detected by Space type
 
 On a notched display, a maximized window has the same frame as a full-screen window, so window bounds cannot tell them apart. An early version hid the island whenever a maximized Safari window was in front. Mentra now asks the window server for the type of each display's current Space (`SLSCopyManagedDisplaySpaces`). Type 4 is a full-screen Space.
