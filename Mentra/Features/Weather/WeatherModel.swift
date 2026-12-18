@@ -193,9 +193,10 @@ enum WeatherState: Equatable {
 }
 
 enum WeatherFailure: Error, Equatable {
-    /// No city is chosen and neither the Mac nor its IP address gave a location.
+    /// No city is chosen and neither the Mac nor the IP location service gave a location.
     case locationUnavailable
-    case forecastUnavailable(reason: String)
+    /// The network or a service failed. The reason is the system's or the service's own words.
+    case requestFailed(reason: String)
 }
 
 enum LocationPermission: Equatable {
