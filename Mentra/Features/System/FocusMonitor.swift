@@ -103,11 +103,27 @@ private func focusHistory(window: String) async -> (status: FocusStatus?, modes:
 /// Starts /usr/bin/log with `arguments` and returns it with its output, line by line, until it exits.
 private func launchLog(_ arguments: [String]) throws -> (Process, AsyncMapSequence<AsyncStream<Data>, String>) {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-    process.arguments = arguments
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", logWatchdog, "mentra-log"] + arguments
     let output = Pipe()
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     try process.run()
     return (process, output.fileHandleForReading.lines().map { String(decoding: $0, as: UTF8.self) })
 }
+
+/// Runs `/usr/bin/log` with the script's arguments and ends it within two seconds of Mentra exiting, however
+/// Mentra exits. Quitting terminates this wrapper, and its trap stops `log` at once. A force quit or a crash
+/// skips that, and a quiet `log stream` would only notice at its next write, which can be days away, so a
+/// watcher polls Mentra's pid and stops `log` when Mentra is gone.
+private let logWatchdog = """
+/usr/bin/log "$@" &
+child=$!
+( while kill -0 $PPID 2>/dev/null; do sleep 2; done; kill $child 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+watcher=$!
+trap 'kill $child $watcher 2>/dev/null; exit 143' TERM INT HUP
+wait $child
+status=$?
+kill $watcher 2>/dev/null
+exit $status
+"""
