@@ -140,6 +140,12 @@ private final class LiveGraph {
         guard inputs.count > spec.output.inputBufferCount else {
             throw GraphError(message: "The tap delivered no audio stream.")
         }
+        try requireFloatStreams(kAudioObjectPropertyScopeInput, from: spec.output.inputBufferCount)
+        try requireFloatStreams(kAudioObjectPropertyScopeOutput, from: 0)
+        let tapFormat = HAL.format(tap, kAudioTapPropertyFormat)
+        NSLog("Mentra: equalizer taps \(spec.processes.count) processes of \(spec.target.bundleID) into \(spec.output.name) "
+              + "at \(Int(rate)) Hz; tap format \(Int(tapFormat?.mSampleRate ?? 0)) Hz, \(tapFormat?.mChannelsPerFrame ?? 0) channels; "
+              + "input buffers \(inputs)")
 
         let core = request.renderer.core
         let layout = EQIOLayout(tapFirstBuffer: spec.output.inputBufferCount, left: spec.output.left,
@@ -152,6 +158,17 @@ private final class LiveGraph {
         }
         try check(AudioDeviceStart(aggregate, ioProc), "start the device")
         started = true
+    }
+
+    /// The renderer reads and writes 32-bit floats. Refuse any other stream format rather than play noise.
+    private func requireFloatStreams(_ scope: AudioObjectPropertyScope, from first: Int) throws {
+        for stream in HAL.objects(aggregate, kAudioDevicePropertyStreams, scope).dropFirst(first) {
+            guard let format = HAL.format(stream, kAudioStreamPropertyVirtualFormat) else { continue }
+            guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+                  format.mBitsPerChannel == 32 else {
+                throw GraphError(message: "The output uses a sample format the equalizer can't process.")
+            }
+        }
     }
 
     /// Stops the device, then destroys the IO proc, the aggregate device and the tap, in that order. Safe on a

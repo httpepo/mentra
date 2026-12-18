@@ -34,8 +34,9 @@ enum HAL {
         return status == noErr ? value?.takeRetainedValue() as String? : nil
     }
 
-    static func objects(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
-        var address = address(selector)
+    static func objects(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+        var address = address(selector, scope)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr else { return [] }
         var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
@@ -53,6 +54,14 @@ enum HAL {
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, list) == noErr else { return [] }
         return UnsafeMutableAudioBufferListPointer(list.assumingMemoryBound(to: AudioBufferList.self))
             .map { Int($0.mNumberChannels) }
+    }
+
+    /// The stream format of a stream, or the current format of a tap.
+    static func format(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> AudioStreamBasicDescription? {
+        var address = address(selector)
+        var format = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &format) == noErr ? format : nil
     }
 
     static func pid(ofProcess object: AudioObjectID) -> pid_t? {
