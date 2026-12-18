@@ -58,6 +58,15 @@ enum UnitsPreference: String, CaseIterable, Identifiable {
         case .automatic: UnitTemperature(forLocale: locale, usage: .weather) == .fahrenheit ? .fahrenheit : .celsius
         }
     }
+
+    /// Wind follows an explicit choice, km/h with °C and mph with °F. Automatic uses the region's wind unit.
+    func windUnit(for locale: Locale) -> UnitSpeed {
+        switch self {
+        case .automatic: UnitSpeed(forLocale: locale, usage: .wind)
+        case .celsius: .kilometersPerHour
+        case .fahrenheit: .milesPerHour
+        }
+    }
 }
 
 /// A WMO weather interpretation code, one case per code Open-Meteo documents.
