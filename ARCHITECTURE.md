@@ -1,0 +1,60 @@
+# How Mentra works
+
+This page explains the design of Mentra's core and the reasons behind it. For building and running the app, see [README.md](README.md).
+
+## One window per screen, never resized
+
+Each chosen screen gets one `IslandPanel` (`Mentra/Island/IslandPanel.swift`). It is a borderless, non-activating `NSPanel` at window level `mainMenu + 3`, which puts it above the menu bar and below pop-up menus. The panel has a fixed size, big enough for the expanded island and its shadow, and is pinned to the top center of the screen. SwiftUI animates the island inside it. Resizing a window frame on every animation step stutters, and animating a shape inside a fixed window does not.
+
+A fixed transparent window would swallow clicks meant for the menu bar under it. So `IslandWindowController` watches the pointer with global and local `NSEvent` monitors and sets `ignoresMouseEvents` to `true` whenever the pointer is outside the island's current shape. Hover detection reads the same rectangle, so "hovered" and "clickable" can never disagree.
+
+## The island shows one derived presentation
+
+`IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, and which page is selected. What the island shows is computed in `IslandModel.presentation`:
+
+1. Expanded, if the user opened it.
+2. Otherwise the current overlay, if one is showing.
+3. Otherwise the primary live activity, if any.
+4. Otherwise idle, which matches the hardware notch.
+
+Each presentation maps to one `IslandSize`, and `NotchMetrics` turns a size into points for the current screen. No flag such as `isShowingOverlay` exists to fall out of sync with the others.
+
+While the island is expanded, overlays show as a small badge in its header instead of collapsing the panel. Pressing a volume key while reading the weather page does not close it.
+
+## Overlays and live activities
+
+An overlay (`Mentra/Core/Overlay.swift`) is a transient event such as a volume change or AirPods connecting. Every monitor posts to the one `OverlayCenter`. A newer overlay replaces the current one and restarts its timer, so holding a volume key keeps a single overlay alive and updates it in place. Each overlay payload type lives in its feature's folder. The `Overlay` enum only names them.
+
+A live activity (`Mentra/Core/LiveActivity.swift`) is ongoing work, such as music playing or a coding agent running. Each feature reports an `ActivityCandidate` with an urgency (`ambient` or `attention`) and the time it last changed. `LiveActivity.primary(among:)` picks the one the compact island shows.
+
+## Features own their folders
+
+Each feature in `Mentra/Features` owns its service, its views, its payload types and its preferences:
+
+| Folder | Owns |
+| --- | --- |
+| `NowPlaying` | Music metadata, playback controls, lyrics, output device menu |
+| `HUD` | Volume and brightness keys and their overlays |
+| `System` | Battery, AirPods and Focus overlays |
+| `Weather` | The weather page |
+| `Agent` | Coding agent activity from Claude Code hooks |
+
+The core never reads a feature's internals. It only uses the names the island renders: a service with `start()`, and views that take the service and the `NotchMetrics`.
+
+## Preferences are declared once
+
+Every preference is a `PrefKey` with a name and a default, declared as a `static let` on `Prefs` in the folder that uses it. SwiftUI views bind with `@AppStorage(Prefs.someKey)`, and other code reads `Prefs.get(Prefs.someKey)`. The key name and the default live in one place.
+
+`AppDelegate` rebuilds the island windows only when a preference that shapes them changes. `UserDefaults.didChangeNotification` fires for every key, including writes SwiftUI makes for its own reasons. An early build rebuilt on every notification. The menu bar icon's `isInserted` binding writes on every scene update, so the app looped at 55% CPU. The fix compares a `WindowConfig` snapshot first, and the menu bar binding writes only real changes.
+
+## Now Playing needs a helper process
+
+Since macOS 15.4, MediaRemote returns now-playing data only to Apple-signed clients. A test on macOS 27.3 confirmed it: Mentra's own process gets an empty dictionary, while the same code loaded into `/usr/bin/perl` reads the title, artist, timing and source app. So the `MentraBridge` framework is built as a separate target, embedded in the app, and loaded by `/usr/bin/perl` through `DynaLoader`. It streams JSON lines that Mentra parses into typed values at that boundary. `Tools/NowPlayingProbe` publishes a silent fake track, so you can test this path without playing audio.
+
+## Full screen is detected by Space type
+
+On a notched display, a maximized window has the same frame as a full-screen window, so window bounds cannot tell them apart. An early version hid the island whenever a maximized Safari window was in front. Mentra now asks the window server for the type of each display's current Space (`SLSCopyManagedDisplaySpaces`). Type 4 is a full-screen Space.
+
+## Debug builds can be driven by scripts
+
+Debug builds listen for the distributed notification `app.mentra.debug` (`Mentra/App/DebugCommands.swift`). `Tools/mentra-debug.sh` sends commands that post sample overlays, expand or collapse the island, dump its state, or render it to a PNG with `ImageRenderer`. Rendering needs no screen-recording permission, so the island can be checked from a terminal.
