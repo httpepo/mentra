@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Observation
+import os
 
 /// What Face Unlock has in place right now.
 struct FaceUnlockSetup: Equatable {
@@ -49,6 +50,7 @@ final class FaceUnlockService {
 
     private let lock: LockStateMonitor
     @ObservationIgnored private let keychain = FaceUnlockKeychain()
+    @ObservationIgnored private let log = Logger(subsystem: "app.mentra.Mentra", category: "faceUnlock")
     @ObservationIgnored private var template: FaceTemplate?
     @ObservationIgnored private var analyzer: FaceAnalyzer?
     @ObservationIgnored private var lockSession: LockSession?
@@ -131,10 +133,12 @@ final class FaceUnlockService {
         let verdict = verdict(settings)
         pillTimer?.cancel()
         guard let state = PillState(phase: phase, verdict: verdict, liveness: settings.liveness) else {
+            log.info("Pill hidden: \(String(describing: verdict), privacy: .public)")
             pill.hide()
             return
         }
-        pill.show(state)
+        let attached = pill.show(state)
+        log.info("Pill \(String(describing: state), privacy: .public), on the lock screen: \(attached, privacy: .public)")
         // Look again when a failure has been on screen long enough, or when the unlock window closes.
         let failureShown: Duration? = if case .failed = phase { .seconds(3) } else { nil }
         let windowLeft = lockSession.map { Duration.seconds(Double(settings.windowMinutes * 60) - Date.now.timeIntervalSince($0.since)) }
@@ -163,6 +167,7 @@ final class FaceUnlockService {
             guard let self else { return }
             let outcome = await scan(template, settings: settings)
             guard !Task.isCancelled else { return }
+            log.notice("Unlock scan: \(String(describing: outcome), privacy: .public)")
             switch outcome {
             case .success(let score): await unlock(matching: score)
             case .failure(let failure): fail(failure)
@@ -175,13 +180,18 @@ final class FaceUnlockService {
         updatePill()
         // The scan took seconds. Check every safeguard again, against the window server's own lock flag.
         refreshSetup()
-        guard verdict(.current, checkingWindowServer: true) == .allowed else { return fail(.interrupted) }
+        let recheck = verdict(.current, checkingWindowServer: true)
+        guard recheck == .allowed else {
+            log.notice("Matched, then the safeguards said \(String(describing: recheck), privacy: .public)")
+            return fail(.interrupted)
+        }
         guard let password = await readPassword() else { return fail(.passwordUnavailable) }
         guard !Task.isCancelled else { return }
         phase = .typing
         updatePill()
         let typed = await KeystrokeTyper.post(KeystrokePlan.unlock(typing: password),
                                               whileLocked: LockStateMonitor.sessionIsLocked)
+        log.notice("Typing the saved password \(typed ? "finished" : "stopped early", privacy: .public)")
         guard typed else { return fail(.interrupted) }
         let stayedLocked = await staysLocked(for: .seconds(5))
         // Cancelled means the Mac unlocked and `lockChanged` has already reset the phase.
@@ -227,9 +237,15 @@ final class FaceUnlockService {
     /// A camera that started but delivered no frame counts as unavailable, not as a scan that saw no face.
     private func scan(_ template: FaceTemplate, settings: FaceUnlockSettings,
                       progress: (ScanEvidence) -> Void = { _ in }) async -> Result<Float, ScanFailure> {
-        guard let analyzer = await loadAnalyzer() else { return .failure(.cameraUnavailable) }
+        guard let analyzer = await loadAnalyzer() else {
+            log.error("The face model didn't load")
+            return .failure(.cameraUnavailable)
+        }
         let camera = FaceCamera(analyzer: analyzer)
-        do { try camera.start() } catch { return .failure(.cameraUnavailable) }
+        do { try camera.start() } catch {
+            log.error("The camera didn't start: \(String(describing: error), privacy: .public)")
+            return .failure(.cameraUnavailable)
+        }
         let deadline = Task {
             try? await Task.sleep(for: .seconds(settings.scanSeconds))
             camera.stop()
@@ -242,7 +258,9 @@ final class FaceUnlockService {
         var sawFrame = false
         for await reading in camera.readings {
             sawFrame = true
-            if let score = evidence.add(FrameObservation(reading, against: template)) { return .success(score) }
+            let frame = FrameObservation(reading, against: template)
+            log.debug("Frame \(String(describing: frame), privacy: .public)")
+            if let score = evidence.add(frame) { return .success(score) }
             progress(evidence)
         }
         if Task.isCancelled { return .failure(.interrupted) }
@@ -274,6 +292,7 @@ final class FaceUnlockService {
                 test = .idle
                 return
             }
+            log.notice("Test: \(String(describing: outcome), privacy: .public), best score \(String(describing: bestScore), privacy: .public)")
             var readable: Bool?
             if setup.hasPassword { readable = await readPassword() != nil }
             test = .finished(outcome, bestScore: (try? outcome.get()) ?? bestScore, passwordReadable: readable)

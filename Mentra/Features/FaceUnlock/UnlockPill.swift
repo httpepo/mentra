@@ -74,9 +74,9 @@ final class UnlockPillController {
         self.onClick = onClick
     }
 
-    /// Shows `state`. Attaches the panel to the lock screen on every call, because the window server
-    /// forgets the arrangement across some lock and wake cycles.
-    func show(_ state: PillState) {
+    /// Shows `state` and returns whether the panel sits on the lock screen. Attaches the panel on every
+    /// call, because the window server forgets the arrangement across some lock and wake cycles.
+    func show(_ state: PillState) -> Bool {
         model.state = state
         let panel = panel ?? makePanel()
         self.panel = panel
@@ -86,7 +86,7 @@ final class UnlockPillController {
                                          y: screen.frame.maxY - notch - 6 - Self.size.height))
         }
         panel.orderFrontRegardless()
-        LockScreenSpace.attach(panel, levelOffset: 6)
+        return LockScreenSpace.attach(panel, levelOffset: 6)
     }
 
     func hide() {
