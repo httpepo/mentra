@@ -1,0 +1,276 @@
+import Foundation
+import MusicKit
+import Observation
+import Security
+
+/// How Mentra signs its Apple Music API requests.
+enum AppleMusicRoute: Equatable {
+    /// MusicKit signs them. That works only when Mentra is signed with a team whose App ID has the MusicKit
+    /// App Service.
+    case musicKit
+    /// Each request carries the developer token saved in Music settings.
+    case developerToken(DeveloperToken)
+}
+
+/// Whether Mentra can use the Apple Music API, as Music settings reports it.
+enum AppleMusicAccess: Equatable {
+    case checking
+    case ready(AppleMusicRoute)
+    /// MusicKit failed for the reason given, and no developer token is saved.
+    case notSetUp(musicKitError: String)
+    case tokenExpired(Date)
+    /// Apple Music answered 401 or 403 to the saved token.
+    case tokenRejected
+    /// Apple Music could not be reached to check the token. The next song checks again.
+    case unreachable
+}
+
+/// The animated artwork for one song.
+enum MotionArt: Equatable {
+    case unavailable(Reason)
+    case searching
+    /// The catalog has no matching song, or its album has no motion artwork.
+    case none
+    /// An HLS stream of the album's motion artwork.
+    case ready(URL)
+
+    enum Reason: Equatable {
+        case turnedOff
+        /// No route works. `AnimatedArtwork.access` says why.
+        case noAccess
+        /// The last lookup failed, for example offline. The album's next song tries again.
+        case lookupFailed
+    }
+}
+
+/// Finds the motion artwork of the playing song's album through the Apple Music API. While the setting is off,
+/// it sends nothing to Apple except the access check that Music settings shows.
+@MainActor
+@Observable
+final class AnimatedArtwork {
+    private(set) var access: AppleMusicAccess = .checking
+    /// The token in the Keychain, as of the latest access check.
+    private(set) var savedToken: DeveloperToken?
+    private var isEnabled = Prefs.get(Prefs.animatedArtwork)
+    private var cache = MotionArtCache(file: AnimatedArtwork.cacheFile)
+    /// Lookups without a result yet: under way, or failed until the album's next song.
+    private var attempts: [AlbumKey: Attempt] = [:]
+
+    @ObservationIgnored private var followed: Track?
+    @ObservationIgnored private var accessCheck: Task<AccessCheck, Never>?
+    @ObservationIgnored private let storefront = AppleMusicAPI.storefront(for: .current)
+    @ObservationIgnored private let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 15
+        return URLSession(configuration: configuration)
+    }()
+
+    private enum Attempt {
+        case searching, failed
+    }
+
+    func motionArt(for track: Track) -> MotionArt {
+        guard isEnabled else { return .unavailable(.turnedOff) }
+        switch access {
+        case .checking:
+            return .searching
+        case .ready:
+            guard let album = AlbumKey(track) else { return .none }
+            switch cache.motion(for: album) {
+            case .video(let url)?: return .ready(url)
+            case .noVideo?: return .none
+            case nil: return attempts[album] == .failed ? .unavailable(.lookupFailed) : .searching
+            }
+        case .notSetUp, .tokenExpired, .tokenRejected, .unreachable:
+            return .unavailable(.noAccess)
+        }
+    }
+
+    /// Follows the playing song. NowPlayingService calls this when the song or a music setting changes.
+    func follow(_ track: Track?, enabled: Bool) {
+        if enabled != isEnabled { isEnabled = enabled }
+        followed = track
+        if let album = track.flatMap({ AlbumKey($0) }), attempts[album] == .failed { attempts[album] = nil }
+        Task { await lookUpFollowed() }
+    }
+
+    /// Runs the access check unless one ran this session and its answer still holds.
+    func checkAccessIfNeeded() {
+        guard accessCheck == nil else { return }
+        Task {
+            _ = await currentAccess()
+            await lookUpFollowed()
+        }
+    }
+
+    func saveToken(_ token: DeveloperToken) {
+        Task {
+            await Task.detached { TokenKeychain.save(token.raw) }.value
+            restart()
+        }
+    }
+
+    func removeToken() {
+        Task {
+            await Task.detached { TokenKeychain.delete() }.value
+            restart()
+        }
+    }
+
+    /// Checks access again after the token changed, then looks up the playing song, failed albums included.
+    private func restart() {
+        accessCheck = nil
+        attempts = attempts.filter { $0.value == .searching }
+        checkAccessIfNeeded()
+    }
+
+    private func lookUpFollowed() async {
+        guard isEnabled, followed != nil, case .ready(let route) = await currentAccess(), isEnabled,
+              let track = followed, let album = AlbumKey(track), cache.motion(for: album) == nil,
+              attempts[album] == nil else { return }
+        attempts[album] = .searching
+        do {
+            let motion = try await Self.findMotion(for: SongQuery(track), route: route, storefront: storefront,
+                                                   session: session)
+            attempts[album] = nil
+            cache.record(motion, for: album)
+        } catch {
+            attempts[album] = .failed
+            let reason = (error as? AppleMusicFailure).map { "\($0)" } ?? (error as? URLError).map { "URLError \($0.errorCode)" }
+            NSLog("Mentra: animated artwork lookup failed: \(reason ?? "\(type(of: error))")")
+            if error as? AppleMusicFailure == .rejected {
+                // The route stopped working. Check again so settings show why; the album's next song retries.
+                accessCheck = nil
+                Task { _ = await currentAccess() }
+            }
+        }
+    }
+
+    /// The session's access check, run once and shared by every caller until a token change or a failure
+    /// clears it.
+    private func currentAccess() async -> AppleMusicAccess {
+        if let accessCheck { return await accessCheck.value.access }
+        access = .checking
+        let session = session
+        let check = Task { await Self.findAccess(session: session) }
+        accessCheck = check
+        let found = await check.value
+        if accessCheck == check {
+            access = found.access
+            savedToken = found.token
+            if found.access == .unreachable { accessCheck = nil }
+        }
+        return found.access
+    }
+
+    private struct AccessCheck {
+        var access: AppleMusicAccess
+        var token: DeveloperToken?
+    }
+
+    /// Tries MusicKit first, since it needs nothing from the user, then the saved token. Each route is tested with
+    /// the API's connectivity check. MusicKit sends nothing when it cannot get a developer token. This runs off the
+    /// main actor, because reading the Keychain can wait on a system prompt.
+    nonisolated private static func findAccess(session: URLSession) async -> AccessCheck {
+        let token = TokenKeychain.read().flatMap(DeveloperToken.init)
+        let musicKitError: String
+        do {
+            _ = try await MusicDataRequest(urlRequest: URLRequest(url: AppleMusicAPI.testURL)).response()
+            return AccessCheck(access: .ready(.musicKit), token: token)
+        } catch {
+            musicKitError = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
+        guard let token else { return AccessCheck(access: .notSetUp(musicKitError: musicKitError), token: nil) }
+        guard token.expires > .now else { return AccessCheck(access: .tokenExpired(token.expires), token: token) }
+        do {
+            _ = try await fetch(AppleMusicAPI.testURL, via: .developerToken(token), session: session)
+            return AccessCheck(access: .ready(.developerToken(token)), token: token)
+        } catch AppleMusicFailure.rejected {
+            return AccessCheck(access: .tokenRejected, token: token)
+        } catch {
+            return AccessCheck(access: .unreachable, token: token)
+        }
+    }
+
+    /// Searches the catalog for the song, then reads the motion artwork of the album it matched.
+    nonisolated private static func findMotion(for song: SongQuery, route: AppleMusicRoute, storefront: String,
+                                               session: URLSession) async throws -> AlbumMotion {
+        let songs = try AppleMusicAPI.parseSearch(
+            await fetch(AppleMusicAPI.searchURL(for: song, storefront: storefront), via: route, session: session))
+        guard let match = CatalogMatch.bestSong(for: song, among: songs) else { return .noVideo }
+        let albums = try AppleMusicAPI.parseAlbums(
+            await fetch(AppleMusicAPI.albumsURL(forSong: match.id, storefront: storefront), via: route, session: session))
+        return CatalogMatch.album(for: song, among: albums)?.motionVideo.map(AlbumMotion.video) ?? .noVideo
+    }
+
+    nonisolated private static func fetch(_ url: URL, via route: AppleMusicRoute, session: URLSession) async throws -> Data {
+        switch route {
+        case .musicKit:
+            do {
+                return try await MusicDataRequest(urlRequest: URLRequest(url: url)).response().data
+            } catch let error as MusicDataRequest.Error {
+                throw AppleMusicFailure(status: error.status)
+            } catch is MusicTokenRequestError {
+                throw AppleMusicFailure.rejected
+            }
+        case .developerToken(let token):
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(token.raw)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await session.data(for: request)
+            return try AppleMusicAPI.validate(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+    }
+
+    private static let cacheFile = URL.cachesDirectory
+        .appending(path: Bundle.main.bundleIdentifier ?? "app.mentra.Mentra", directoryHint: .isDirectory)
+        .appending(path: "motion-artwork.json", directoryHint: .notDirectory)
+}
+
+/// The developer token in the login keychain. A locally signed Mentra cannot use the data protection keychain,
+/// which needs a team, so the token lives in the file-based keychain, readable by Mentra.
+private enum TokenKeychain {
+    private static var item: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword,
+         kSecAttrService: "\(Bundle.main.bundleIdentifier ?? "app.mentra.Mentra").apple-music",
+         kSecAttrAccount: "developer-token"]
+    }
+
+    static func read() -> String? {
+        var query = item
+        query[kSecReturnData] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: reading the developer token failed: \(status)") }
+        return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    static func save(_ token: String) {
+        let data = Data(token.utf8)
+        var status = SecItemUpdate(item as CFDictionary, [kSecValueData: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = item
+            add[kSecValueData] = data
+            add[kSecAttrLabel] = "Mentra Apple Music developer token"
+            status = SecItemAdd(add as CFDictionary, nil)
+        }
+        if status != errSecSuccess { NSLog("Mentra: saving the developer token failed: \(status)") }
+    }
+
+    static func delete() {
+        let status = SecItemDelete(item as CFDictionary)
+        if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: removing the developer token failed: \(status)") }
+    }
+}
+
+private extension SongQuery {
+    init(_ track: Track) {
+        self.init(title: track.title, artist: track.artist, album: track.album, duration: track.duration)
+    }
+}
+
+private extension AlbumKey {
+    init?(_ track: Track) {
+        self.init(artist: track.artist, album: track.album)
+    }
+}

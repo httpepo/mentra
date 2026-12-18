@@ -80,4 +80,5 @@ extension Prefs {
     static let musicLeftButton = PrefKey("music.leftButton", LeftButton.shuffle)
     static let matchSongColor = PrefKey("music.matchSongColor", true)
     static let showLyrics = PrefKey("music.showLyrics", true)
+    static let animatedArtwork = PrefKey("music.animatedArtwork", true)
 }

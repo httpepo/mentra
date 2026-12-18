@@ -16,7 +16,7 @@ struct AlbumKey: Hashable, Codable {
 
 /// What a lookup found for one album.
 enum AlbumMotion: Equatable {
-    case none
+    case noVideo
     case video(URL)
 }
 
@@ -48,7 +48,7 @@ struct MotionArtCache {
 
     /// Nil when the album has not been looked up.
     func motion(for album: AlbumKey) -> AlbumMotion? {
-        entries[album].map { entry in entry.video.map(AlbumMotion.video) ?? .none }
+        entries[album].map { entry in entry.video.map(AlbumMotion.video) ?? .noVideo }
     }
 
     /// Keeps `motion` for `album` and rewrites the file.
