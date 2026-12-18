@@ -45,12 +45,11 @@ final class FocusMonitor {
         var delay = Duration.seconds(1)
         while !Task.isCancelled {
             let started = ContinuousClock.now
-            do {
-                let (process, lines) = try launchLog(["stream", "--process", "donotdisturbd", "--style", "compact"])
+            if let (process, lines) = try? launchLog(["stream", "--process", "donotdisturbd", "--style", "compact"]) {
                 stream = process
                 Task { await catchUp() }
-                for try await line in lines { read(line) }
-            } catch {}
+                for await line in lines { read(line) }
+            }
             stream = nil
             if ContinuousClock.now - started > .seconds(60) { delay = .seconds(1) }
             try? await Task.sleep(for: delay)
@@ -94,17 +93,17 @@ private func focusHistory(window: String) async -> (status: FocusStatus?, modes:
     guard let (process, lines) = try? launchLog(["show", "--last", window, "--process", "donotdisturbd", "--style", "compact"])
     else { return (nil, []) }
     defer { if process.isRunning { process.terminate() } }
-    do {
-        for try await line in lines {
-            if let found = focusStatus(inLogLine: line) { status = found }
-            modes += focusModes(inLogLine: line)
-        }
-    } catch {}
+    for await line in lines {
+        if let found = focusStatus(inLogLine: line) { status = found }
+        modes += focusModes(inLogLine: line)
+    }
     return (status, modes)
 }
 
-/// Starts /usr/bin/log with `arguments` and returns it with its output, line by line.
-private func launchLog(_ arguments: [String]) throws -> (Process, AsyncLineSequence<FileHandle.AsyncBytes>) {
+/// Starts /usr/bin/log with `arguments` and returns it with its output, line by line, until it exits.
+/// FileHandle.bytes serves every handle in the app from one reader, so a quiet `log stream` read through it
+/// would hold up all the others; a readability handler reads this pipe on its own.
+private func launchLog(_ arguments: [String]) throws -> (Process, AsyncStream<String>) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
     process.arguments = arguments
@@ -112,5 +111,33 @@ private func launchLog(_ arguments: [String]) throws -> (Process, AsyncLineSeque
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     try process.run()
-    return (process, output.fileHandleForReading.bytes.lines)
+    let (lines, continuation) = AsyncStream.makeStream(of: String.self)
+    let splitter = LineSplitter()
+    output.fileHandleForReading.readabilityHandler = { handle in
+        let data = handle.availableData
+        if data.isEmpty {
+            handle.readabilityHandler = nil
+            continuation.finish()
+        } else {
+            for line in splitter.lines(appending: data) { continuation.yield(line) }
+        }
+    }
+    return (process, lines)
+}
+
+/// Cuts a byte stream into lines. Only one pipe's readability handler, which runs serially, uses each instance.
+private final class LineSplitter {
+    private var pending = Data()
+
+    func lines(appending data: Data) -> [String] {
+        pending.append(data)
+        var lines: [String] = []
+        var start = pending.startIndex
+        while let newline = pending[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            lines.append(String(decoding: pending[start..<newline], as: UTF8.self))
+            start = pending.index(after: newline)
+        }
+        pending.removeSubrange(pending.startIndex..<start)
+        return lines
+    }
 }
