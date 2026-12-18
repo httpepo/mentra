@@ -1,6 +1,6 @@
 # Mentra
 
-Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, has a weather page, and shows what your coding agents are doing.
+Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, has a weather page, and shows what your coding agents are doing. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
 
 ## Requirements
 
@@ -40,6 +40,11 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
 - **Agents.** Mentra shows what each Claude Code session is doing, flags a session that needs your approval, and brings its terminal forward when you click it.
+- **Equalizer.** Each app gets its own six-band curve, with presets, applied live to that app's sound. Mentra follows the app that is playing. Under **Settings > Equalizer**, pick an app and drag its curve.
+- **Lock screen.** While your Mac is locked, a card above the password field shows the song, its progress and the playback controls. The card never takes keyboard focus, so typing your password is unaffected.
+- **Face Unlock.** At the lock screen, click **Unlock with Face** below the notch. Mentra checks your face with the built-in camera, asks you to blink, and types your saved login password. Face Unlock is off until you enroll your face, save your password and turn it on under **Settings > Face Unlock**.
+
+> **Warning:** A Mac camera has no depth sensor, so a photo or a video of your face might unlock your Mac. Mentra requires a blink and limits Face Unlock to a set time after you lock, at most three failed scans, and only after you have unlocked once with your password since Mentra started. Use Face Unlock only where you trust the people around you.
 
 ## Permissions
 
@@ -47,7 +52,9 @@ macOS asks for each permission the first time a feature needs it, never at launc
 
 | Permission | When macOS asks | Used for |
 | --- | --- | --- |
-| Accessibility | When you choose **Grant Access…** under **Settings > Overlays** | Replacing the volume and brightness HUD |
+| Accessibility | When you choose **Grant Access…** under **Settings > Overlays** or **Settings > Face Unlock** | Replacing the volume and brightness HUD, and typing your password at the lock screen |
+| Camera | When you choose **Allow Camera…** or **Enroll Face…** under **Settings > Face Unlock** | Recognizing your face |
+| System audio recording | When you turn on **Equalizer** under **Settings > Equalizer** | Processing the playing app's sound |
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
 | Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps |
@@ -75,10 +82,13 @@ Mentra writes these files:
 - `~/.claude/settings.json`, only when you turn on **Claude Code** under **Settings > Agents**. Before the first change, Mentra saves the original as `settings.json.mentra-backup`. Turning the setting off removes exactly Mentra's entries.
 - `~/Library/Application Support/Mentra/agent/`, which holds the hook script and the events it hands to Mentra.
 - `weather.json` in Mentra's cache folder, so the last forecast shows at once after a restart.
+- Two items in your login keychain under the service `app.mentra.faceunlock`: your login password and the measurements of your face. **Forget Face and Password…** under **Settings > Face Unlock** deletes both.
+
+Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
 
 ## Signing
 
-The project signs to run locally, so it builds without an Apple developer account. A locally signed app gets a new code identity on every build, and macOS then asks again for permissions such as Accessibility. To keep permissions across builds, or to share the app, choose your team under **Signing & Capabilities** for the **Mentra** target.
+The project signs to run locally, so it builds without an Apple developer account. A locally signed app gets a new code identity on every build, and macOS then asks again for permissions such as Accessibility. It also asks once to let the new build read Face Unlock's keychain items. To keep permissions across builds, or to share the app, choose your team under **Signing & Capabilities** for the **Mentra** target.
 
 ## Developer tools
 

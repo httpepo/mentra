@@ -38,6 +38,9 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 | `System` | Battery, AirPods and Focus overlays |
 | `Weather` | The weather page |
 | `Agent` | Coding agent activity from Claude Code hooks |
+| `Equalizer` | Per-app EQ curves, applied through a Core Audio process tap |
+| `LockScreen` | The Now Playing card above the lock screen |
+| `FaceUnlock` | Face enrollment, the scan with liveness, and typing the password |
 
 The core never reads a feature's internals. It only uses the names the island renders: a service with `start()`, and views that take the service and the `NotchMetrics`.
 
