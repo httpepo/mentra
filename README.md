@@ -122,6 +122,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/snapshot-all.sh <folder>` | Renders every island state of a running Debug build to PNG files. |
 | `Tools/NowPlayingProbe` | A silent fake music player. It publishes a track to the system, so you can test Now Playing without audio. |
 | `Tools/make-icon.swift` | Redraws the app icon into the asset catalog. |
+| `Tools/check-branch-name.sh <branch>` | Fails when a branch still has the random name of its Claude Code worktree, such as `claude/epic-mclaren-070985`. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the island works and why it is built that way.
 
