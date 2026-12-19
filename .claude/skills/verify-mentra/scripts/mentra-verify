@@ -1,0 +1,501 @@
+#!/bin/zsh -f
+# Launches, drives and tears down an isolated Debug copy of Mentra for verification.
+# The copy runs side by side with the user's own Mentra: it has its own bundle ID (so its own
+# preferences), its own HOME (so its own agent inbox, caches and ~/.claude, and no login keychain),
+# and it is stopped by its recorded PID only. See ../SKILL.md for the recipes.
+# Usage: mentra-verify help
+
+setopt pipe_fail
+
+SCRIPT_DIR=${0:A:h}
+REPO=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) || { print -u2 "mentra-verify: run it from a Mentra checkout"; exit 2 }
+VERIFY_ROOT=$REPO/build/verify
+RUNS=$VERIFY_ROOT/runs
+CURRENT=$VERIFY_ROOT/current
+BUNDLE_ID=app.mentra.Mentra.verify
+DEBUG_APP=$REPO/build/DerivedData/Build/Products/Debug/Mentra.app
+SEND=$REPO/Tools/mentra-debug.sh
+PROBE_BIN=$VERIFY_ROOT/bin/NowPlayingProbe
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+
+die() { print -u2 -r -- "mentra-verify: $*"; exit 1 }
+
+usage() {
+  cat <<'EOF'
+mentra-verify <command>
+
+  build                          Build the Debug app with Tools/build.sh
+  launch [--first-launch] [--seed KEY -TYPE VALUE]...
+                                 Copy the Debug build into a new run, isolate it and start it
+  doctor                         Read-only health check of the active run
+  state [LABEL]                  Print the island's state and log it to evidence/state.log
+  expect PRESENTATION [SECONDS]  Wait until the state shows presentation=PRESENTATION
+  cmd "COMMAND"                  Send one debug command (see Mentra/App/DebugCommands.swift)
+  snapshot NAME                  Render the island to evidence/NAME.png
+  windows [NAME]                 List the instance's windows; with NAME, save to evidence/NAME.txt
+  shot NAME                      Capture the island window's real pixels (needs the user's consent)
+  hook FILE|-                    Run a Claude Code hook payload through the instance's hook script
+  probe [SECONDS] [--artwork]    Publish the fake Now Playing track (Tools/NowPlayingProbe)
+  volume bump|restore            Change the system output volume a little, then put it back
+  logs [DURATION]                Show the instance's unified log (default 10m) and its stderr
+  stop                           Stop the instance, delete the scratch copy and preferences, keep evidence
+  runs                           List runs and their evidence folders
+EOF
+}
+
+# MARK: Run bookkeeping
+
+load_run() {
+  [[ -L $CURRENT && -f $CURRENT/run.env ]] || die "no active run; start one with: mentra-verify launch"
+  source "$CURRENT/run.env"
+}
+
+# Records KEY=VALUE in the active run's run.env; an empty VALUE removes KEY.
+set_env() {
+  local file=$CURRENT/run.env key=$1 value=${2-}
+  local -a kept
+  kept=(${(f)"$(grep -v "^$key=" "$file")"})
+  {
+    print -rl -- "${kept[@]}"
+    if [[ -n $value ]]; then print -r -- "$key=${(q)value}"; fi
+  } > "$file.new" && mv -f "$file.new" "$file"
+  typeset -g "$key=$value"
+}
+
+# MARK: Processes
+
+# The pid of the process that runs exactly EXE.
+pid_running() {
+  ps -axo pid=,comm= | awk -v exe="$1" '{ pid = $1; sub(/^[ \t]*[0-9]+[ \t]+/, ""); if ($0 == exe) { print pid; exit } }'
+}
+
+# True when PID is alive and runs exactly EXE, so a reused pid is never mistaken for ours.
+is_ours() {
+  [[ -n ${1-} && -n ${2-} && "$(ps -p "$1" -o comm= 2>/dev/null)" == "$2" ]]
+}
+
+require_alive() {
+  is_ours "${PID-}" "${EXE-}" || die "the instance (pid ${PID:-?}) is not running; see $LOGS/stderr.log, then: mentra-verify stop"
+}
+
+# Every running Mentra built with the debug channel, as "pid<TAB>executable". Release builds have none.
+debug_listeners() {
+  local pid exe
+  ps -axo pid=,comm= | awk '{ pid = $1; sub(/^[ \t]*[0-9]+[ \t]+/, ""); if ($0 ~ /\/Contents\/MacOS\/Mentra$/) print pid "\t" $0 }' |
+    while IFS=$'\t' read -r pid exe; do
+      if [[ -e ${exe:h}/Mentra.debug.dylib ]] || strings -a "$exe" 2>/dev/null | grep -q 'app\.mentra\.debug'; then
+        print -r -- "$pid	$exe"
+      fi
+    done
+}
+
+# Window ids of the system dialogs that keychain (SecurityAgent) and privacy (UserNotificationCenter) prompts use.
+dialog_ids() {
+  { swift "$SCRIPT_DIR/windows.swift" owner SecurityAgent; swift "$SCRIPT_DIR/windows.swift" owner UserNotificationCenter } 2>/dev/null |
+    sed -n 's/^id=\([0-9]*\) .*owner=\([A-Za-z]*\) .*/\2:\1/p' | sort | tr '\n' ' '
+}
+
+# Dialogs open now that were not open when the run launched.
+new_dialogs() {
+  local id
+  for id in ${=$(dialog_ids)}; do
+    [[ " ${DIALOGS_AT_LAUNCH-} " == *" $id "* ]] || print -n -- "$id "
+  done
+}
+
+# MARK: Debug channel
+
+send() { "$SEND" "$1" }
+
+# Sends "state FILE" and prints every answer, one line per instance listening on the channel.
+ask_state() {
+  local file=$1 tenths=${2:-50} i
+  rm -f "$file"
+  send "state $file"
+  for (( i = 0; i < tenths; i++ )); do [[ -s $file ]] && break; sleep 0.1; done
+  [[ -s $file ]] || return 1
+  sleep 0.4  # long enough for a second listener to answer too
+  cat "$file"
+  rm -f "$file"
+}
+
+# MARK: Commands
+
+cmd_build() {
+  "$REPO/Tools/build.sh" Debug || die "the Debug build failed (Tools/build.sh printed the log path)"
+}
+
+cmd_launch() {
+  local first_launch=0
+  local -a seeds
+  while (( $# )); do
+    case $1 in
+      --first-launch) first_launch=1; shift ;;
+      --seed) (( $# >= 4 )) || die "usage: --seed KEY -TYPE VALUE, as defaults write takes them"; seeds+=("$2" "$3" "$4"); shift 4 ;;
+      *) die "unknown launch option: $1" ;;
+    esac
+  done
+
+  if [[ -L $CURRENT ]]; then
+    source "$CURRENT/run.env" 2>/dev/null
+    is_ours "${PID-}" "${EXE-}" && die "run ${RUN-} is still active (pid $PID); stop it first: mentra-verify stop"
+    die "an earlier run is still recorded at $CURRENT; clean it up first: mentra-verify stop"
+  fi
+  [[ -d $DEBUG_APP ]] || die "no Debug build at $DEBUG_APP; build it first: mentra-verify build"
+  local others
+  others=$(debug_listeners)
+  [[ -z $others ]] || die "these Debug builds of Mentra are running and listen on the same debug channel, so a run would drive them too. Ask the user to quit them; never kill them yourself:
+$others"
+
+  RUN=$RUNS/$(date +%Y%m%d-%H%M%S)
+  [[ -e $RUN ]] && RUN=$RUN-$$
+  APP=$RUN/app/Mentra.app
+  EXE=$APP/Contents/MacOS/Mentra
+  HOME_DIR=$RUN/home
+  EVIDENCE=$RUN/evidence
+  LOGS=$RUN/logs
+  mkdir -p "$RUN/app/certs" "$HOME_DIR" "$EVIDENCE" "$LOGS" || die "cannot create $RUN"
+
+  # A copy with its own bundle ID, re-signed with the identity Xcode used: Mentra.debug.dylib only loads
+  # into an executable of the same team (library validation), so an ad-hoc signature does not run.
+  ditto "$DEBUG_APP" "$APP" || die "cannot copy $DEBUG_APP"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist" || die "cannot set the bundle ID"
+  codesign -d --extract-certificates="$RUN/app/certs/cert" "$DEBUG_APP" 2>/dev/null
+  [[ -s $RUN/app/certs/cert0 ]] || die "the Debug build carries no signing certificate"
+  local identity
+  identity=$(openssl x509 -inform DER -in "$RUN/app/certs/cert0" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+  codesign --force --sign "$identity" --preserve-metadata=entitlements,flags --timestamp=none "$APP" > "$LOGS/codesign.log" 2>&1 ||
+    die "re-signing failed: $(<"$LOGS/codesign.log")"
+  codesign --verify --strict "$APP" 2>> "$LOGS/codesign.log" || die "the re-signed copy does not verify: $(<"$LOGS/codesign.log")"
+
+  # Preferences live in the copy's own domain. Start it empty, then seed.
+  defaults delete "$BUNDLE_ID" > /dev/null 2>&1
+  (( first_launch )) || defaults write "$BUNDLE_ID" app.hasLaunchedBefore -bool true
+  local i
+  for (( i = 1; i <= ${#seeds}; i += 3 )); do
+    defaults write "$BUNDLE_ID" "${seeds[i]}" "${seeds[i+1]}" "${seeds[i+2]}" || die "cannot seed ${seeds[i]}"
+    print -r -- "${seeds[i]} ${seeds[i+1]} ${seeds[i+2]}" >> "$EVIDENCE/seeds.txt"
+  done
+
+  GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
+  GIT_DIRTY=$(git -C "$REPO" status --porcelain --untracked-files=no | wc -l | tr -d ' ')
+  DIALOGS_AT_LAUNCH=$(dialog_ids)
+  {
+    print -r -- "RUN=${(q)RUN}"
+    print -r -- "APP=${(q)APP}"
+    print -r -- "EXE=${(q)EXE}"
+    print -r -- "HOME_DIR=${(q)HOME_DIR}"
+    print -r -- "EVIDENCE=${(q)EVIDENCE}"
+    print -r -- "LOGS=${(q)LOGS}"
+    print -r -- "GIT_REV=$GIT_REV"
+    print -r -- "GIT_DIRTY=$GIT_DIRTY"
+    print -r -- "STARTED=$(date +%s)"
+    print -r -- "DIALOGS_AT_LAUNCH=${(q)DIALOGS_AT_LAUNCH}"
+  } > "$RUN/run.env"
+  ln -sfn "$RUN" "$CURRENT"
+
+  open -n -g -F --env "HOME=$HOME_DIR" --env "CFFIXED_USER_HOME=$HOME_DIR" \
+    --stdout "$LOGS/stdout.log" --stderr "$LOGS/stderr.log" "$APP" || die "open could not start $APP"
+
+  local pid
+  for (( i = 0; i < 50; i++ )); do pid=$(pid_running "$EXE"); [[ -n $pid ]] && break; sleep 0.1; done
+  [[ -n $pid ]] || die "the copy did not start; see $LOGS/stderr.log, then: mentra-verify stop"
+  set_env PID "$pid"
+
+  # Ready means the debug channel answers with the island's state, not just that the process exists.
+  local answer=""
+  for (( i = 0; i < 20; i++ )); do
+    is_ours "$PID" "$EXE" || die "the copy exited during launch: $(tail -n 5 "$LOGS/stderr.log"); then: mentra-verify stop"
+    answer=$(ask_state "$LOGS/ready-state.txt" 10) && break
+  done
+  [[ -n $answer ]] || die "pid $PID never answered on the debug channel; see $LOGS/stderr.log, then: mentra-verify stop"
+  local -a lines
+  lines=(${(f)answer})
+  print -r -- "$(date +%H:%M:%S) [ready] ${lines[1]}" >> "$EVIDENCE/state.log"
+
+  print -r -- "READY pid=$PID build=$GIT_REV run=$RUN"
+  print -r -- "state: ${lines[1]}"
+  (( ${#lines} == 1 )) || print -r -- "WARNING: ${#lines} instances answered; run: mentra-verify doctor"
+  swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island' || print "WARNING: no island window yet; run: mentra-verify doctor"
+  local fresh
+  fresh=$(new_dialogs)
+  [[ -z $fresh ]] || print -r -- "WARNING: a system dialog opened during launch ($fresh). Do not answer it; tell the user what it asks."
+}
+
+cmd_doctor() {
+  local fails=0
+  pass() { print -r -- "PASS  $*" }
+  fail() { print -r -- "FAIL  $*"; (( fails++ )) }
+  warn() { print -r -- "WARN  $*" }
+
+  [[ -L $CURRENT && -f $CURRENT/run.env ]] || { fail "no active run: mentra-verify launch"; return 1 }
+  source "$CURRENT/run.env"
+  print -r -- "run $RUN"
+
+  if is_ours "${PID-}" "$EXE"; then pass "pid $PID runs this run's copy"; else fail "pid ${PID:-?} is not running $EXE"; fi
+  local bid
+  bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist" 2>/dev/null)
+  [[ $bid == "$BUNDLE_ID" ]] && pass "bundle ID $bid (preferences domain $BUNDLE_ID)" || fail "bundle ID is '$bid', not $BUNDLE_ID"
+  codesign --verify --strict "$APP" 2>/dev/null && pass "the copy's signature verifies" || fail "the copy's signature does not verify"
+  if cmp -s "$APP/Contents/MacOS/Mentra.debug.dylib" "$DEBUG_APP/Contents/MacOS/Mentra.debug.dylib"; then
+    pass "the copy matches the current Debug build (from $GIT_REV, $GIT_DIRTY changed files)"
+  else
+    warn "the Debug build changed since launch; stop and relaunch to test the new build"
+  fi
+  [[ $(git -C "$REPO" rev-parse --short HEAD) == "$GIT_REV" ]] || warn "HEAD moved since launch (launched from $GIT_REV)"
+
+  local listeners others
+  listeners=$(debug_listeners)
+  others=$(print -r -- "$listeners" | awk -F'\t' -v pid="${PID-}" 'NF && $1 != pid')
+  [[ -z $others ]] && pass "no other Debug Mentra listens on the debug channel" ||
+    fail "other Debug builds listen on the debug channel; ask the user to quit them:
+$others"
+
+  if is_ours "${PID-}" "$EXE"; then
+    local answer count
+    local -a lines
+    answer=$(ask_state "$EVIDENCE/.doctor-$$.txt" 50)
+    lines=(${(f)answer})
+    count=${#lines}
+    if [[ -z $answer ]]; then fail "no answer on the debug channel within 5 s"
+    elif (( count == 1 )); then pass "exactly one instance answers: $answer"
+    else fail "$count instances answered on the debug channel"; fi
+
+    local island
+    island=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island')
+    if [[ $island == *"onscreen=1"* && $island == *" y=0 "* ]]; then pass "island window on screen at the top: $island"
+    elif [[ -n $island ]]; then warn "island window exists but is not on screen (Hide in Full Screen with a full-screen Space?): $island"
+    else fail "no island window for pid $PID"; fi
+  fi
+
+  local real_pid="$HOME/Library/Application Support/Mentra/agent/mentra.pid"
+  if [[ -f $real_pid && "$(<"$real_pid")" == "${PID-}" ]]; then fail "the user's own agent inbox names this run's pid: isolation broke"
+  else pass "the user's agent inbox is untouched"; fi
+  local inbox="$HOME_DIR/Library/Application Support/Mentra/agent/mentra.pid"
+  [[ -f $inbox ]] && pass "the copy's agent inbox is in the run's home (pid $(<"$inbox"))"
+
+  local fresh
+  fresh=$(new_dialogs)
+  [[ -z $fresh ]] && pass "no system dialog opened since launch" ||
+    fail "system dialogs opened since launch ($fresh); don't answer them, tell the user what they ask"
+
+  (( fails == 0 ))
+}
+
+cmd_state() {
+  load_run; require_alive
+  local answer
+  answer=$(ask_state "$EVIDENCE/.state-$$.txt" 50) || die "no answer to state within 5 s; run: mentra-verify doctor"
+  local -a lines
+  lines=(${(f)answer})
+  (( ${#lines} == 1 )) || die "${#lines} instances answered on the debug channel; run: mentra-verify doctor"
+  print -r -- "$(date +%H:%M:%S) [${1:-state}] ${lines[1]}" >> "$EVIDENCE/state.log"
+  print -r -- "${lines[1]}"
+}
+
+cmd_expect() {
+  load_run; require_alive
+  local want=${1:?usage: mentra-verify expect PRESENTATION [SECONDS]} seconds=${2:-10} answer line=""
+  local deadline=$(( SECONDS + seconds ))
+  while (( SECONDS <= deadline )); do
+    if answer=$(ask_state "$EVIDENCE/.expect-$$.txt" 30); then
+      line=${answer%%$'\n'*}
+      if [[ $line == "presentation=$want "* ]]; then
+        print -r -- "$(date +%H:%M:%S) [expect $want] $line" >> "$EVIDENCE/state.log"
+        print -r -- "$line"
+        return 0
+      fi
+    fi
+    sleep 0.2
+  done
+  print -r -- "$(date +%H:%M:%S) [expect $want: TIMED OUT] ${line:-no answer}" >> "$EVIDENCE/state.log"
+  die "presentation did not become $want within ${seconds}s; last state: ${line:-no answer}"
+}
+
+cmd_cmd() {
+  load_run; require_alive
+  [[ -n ${1-} ]] || die "usage: mentra-verify cmd \"COMMAND\""
+  [[ $1 == (snapshot|state|lookup|fetch)* ]] && print -u2 "note: prefer mentra-verify snapshot/state, which wait for the answer and keep it as evidence"
+  print -r -- "$(date +%H:%M:%S) [cmd] $1" >> "$EVIDENCE/state.log"
+  send "$1"
+}
+
+cmd_snapshot() {
+  load_run; require_alive
+  [[ -n ${1-} ]] || die "usage: mentra-verify snapshot NAME"
+  local out=$EVIDENCE/$1.png i
+  rm -f "$out" "$out.err"
+  send "snapshot $out"
+  for (( i = 0; i < 100; i++ )); do
+    if [[ -s $out ]]; then sleep 0.2; print -r -- "$out"; return 0; fi
+    [[ -s $out.err ]] && die "snapshot failed: $(<"$out.err")"
+    sleep 0.1
+  done
+  die "no snapshot after 10 s"
+}
+
+cmd_windows() {
+  load_run; require_alive
+  local out
+  out=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID") || die "listing windows failed"
+  [[ -n ${1-} ]] && print -r -- "$out" > "$EVIDENCE/$1.txt"
+  print -r -- "$out"
+}
+
+cmd_shot() {
+  load_run; require_alive
+  [[ -n ${1-} ]] || die "usage: mentra-verify shot NAME"
+  [[ ${MENTRA_VERIFY_ALLOW_SCREENCAPTURE-} == 1 ]] ||
+    die "shot runs screencapture, which can open a macOS prompt ('… is requesting to bypass the system private window picker …') that only the user may answer. Use snapshot, or ask the user first and then set MENTRA_VERIFY_ALLOW_SCREENCAPTURE=1."
+  local id
+  id=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID" | awk '/role=island/ { sub(/^id=/, "", $1); print $1; exit }')
+  [[ -n $id ]] || die "no island window to capture"
+  screencapture -x -o -l "$id" "$EVIDENCE/$1.png" || die "screencapture failed"
+  print -r -- "$EVIDENCE/$1.png"
+  local fresh
+  fresh=$(new_dialogs)
+  [[ -z $fresh ]] || print -r -- "WARNING: a system dialog is open since this run started ($fresh); tell the user, don't answer it."
+}
+
+cmd_hook() {
+  load_run; require_alive
+  local agent="$HOME_DIR/Library/Application Support/Mentra/agent"
+  local script="$agent/mentra-agent-hook.sh"
+  [[ -x $script ]] || die "no hook script in the run's home; launch with: mentra-verify launch --seed agent.claudeCode -bool true"
+  [[ -f $agent/mentra.pid && "$(<"$agent/mentra.pid")" == "$PID" ]] || die "the run's agent inbox does not name pid $PID"
+  local n copy before after i
+  n=$(( $(find "$EVIDENCE" -maxdepth 1 -name 'hook-*.json' | wc -l) + 1 ))
+  copy=$EVIDENCE/hook-$n.json
+  if [[ ${1:--} == - ]]; then cat > "$copy"; else cp "$1" "$copy" || die "cannot read $1"; fi
+  before=$(stat -f %Fm "$agent/events")
+  # The terminal app the session runs in, as Claude Code's environment would name it.
+  __CFBundleIdentifier=${MENTRA_VERIFY_TERMINAL:-com.apple.Terminal} "$script" < "$copy"
+  for (( i = 0; i < 30; i++ )); do
+    after=$(stat -f %Fm "$agent/events")
+    if [[ $after != "$before" && -z $(find "$agent/events" -maxdepth 1 -name '*.json') ]]; then
+      print -r -- "delivered $copy; Mentra read and deleted the event file"
+      return 0
+    fi
+    sleep 0.1
+  done
+  [[ $after == "$before" ]] && die "the hook script delivered nothing (events folder unchanged)"
+  die "the event file still waits in $agent/events after 3 s: Mentra did not drain it"
+}
+
+cmd_probe() {
+  load_run; require_alive
+  local seconds=${1:-30} artwork=${2-}
+  [[ $seconds == <-> ]] || die "usage: mentra-verify probe [SECONDS] [--artwork]"
+  local source=$REPO/Tools/NowPlayingProbe/main.swift
+  if [[ ! -x $PROBE_BIN || $source -nt $PROBE_BIN ]]; then
+    mkdir -p "${PROBE_BIN:h}"
+    xcrun swiftc -O -o "$PROBE_BIN" "$source" > "$LOGS/probe-build.log" 2>&1 || die "building NowPlayingProbe failed: $LOGS/probe-build.log"
+  fi
+  is_ours "${PROBE_PID-}" "$PROBE_BIN" && die "a probe already runs (pid $PROBE_PID)"
+  nohup "$PROBE_BIN" "$seconds" ${artwork:+"$artwork"} >> "$LOGS/probe.log" 2>&1 &
+  local pid=$! i
+  disown
+  set_env PROBE_PID "$pid"
+  for (( i = 0; i < 50; i++ )); do grep -q '^publishing' "$LOGS/probe.log" 2>/dev/null && break; sleep 0.1; done
+  grep -q '^publishing' "$LOGS/probe.log" || die "the probe did not start; see $LOGS/probe.log"
+  print -r -- "probe pid $pid publishes 'Mentra Probe Song' by 'Probe Artist' for ${seconds}s; it logs remote commands to $LOGS/probe.log"
+}
+
+cmd_volume() {
+  load_run; require_alive
+  case ${1-} in
+    bump)
+      [[ -z ${VOLUME_BEFORE-} ]] || die "a bump is still recorded (volume was $VOLUME_BEFORE); run: mentra-verify volume restore"
+      local before target
+      before=$(osascript -e 'output volume of (get volume settings)')
+      [[ $before == <-> ]] || die "the current output has no settable volume (got '$before')"
+      target=$(( before >= 97 ? before - 3 : before + 3 ))
+      set_env VOLUME_BEFORE "$before"
+      osascript -e "set volume output volume $target" || die "could not set the volume"
+      print -r -- "$(date +%H:%M:%S) [volume] $before -> $target" >> "$EVIDENCE/state.log"
+      print -r -- "output volume $before -> $target; put it back with: mentra-verify volume restore"
+      ;;
+    restore)
+      [[ -n ${VOLUME_BEFORE-} ]] || { print "no bump recorded"; return 0 }
+      osascript -e "set volume output volume $VOLUME_BEFORE" || die "could not restore the volume to $VOLUME_BEFORE"
+      print -r -- "$(date +%H:%M:%S) [volume] restored $VOLUME_BEFORE" >> "$EVIDENCE/state.log"
+      print -r -- "output volume restored to $VOLUME_BEFORE"
+      set_env VOLUME_BEFORE ""
+      ;;
+    *) die "usage: mentra-verify volume bump|restore" ;;
+  esac
+}
+
+cmd_logs() {
+  load_run
+  [[ -n ${PID-} ]] || die "the run has no pid"
+  log show --style compact --last "${1:-10m}" --predicate "processID == $PID" 2>/dev/null | tail -n 200
+  print -r -- "--- $LOGS/stderr.log"
+  tail -n 50 "$LOGS/stderr.log" 2>/dev/null
+}
+
+cmd_stop() {
+  [[ -L $CURRENT ]] || { print "no active run"; return 0 }
+  source "$CURRENT/run.env" 2>/dev/null
+  local i
+
+  if is_ours "${PROBE_PID-}" "$PROBE_BIN"; then kill "$PROBE_PID" && print "stopped the probe (pid $PROBE_PID)"; fi
+  if [[ -n ${VOLUME_BEFORE-} ]]; then
+    osascript -e "set volume output volume $VOLUME_BEFORE" && print "restored the output volume to $VOLUME_BEFORE"
+  fi
+
+  if is_ours "${PID-}" "${EXE-}"; then
+    local -a helpers
+    local kid
+    for kid in ${(f)"$(pgrep -P "$PID")"}; do helpers+=($kid ${(f)"$(pgrep -P "$kid")"}); done
+    kill -TERM "$PID"
+    for (( i = 0; i < 50; i++ )); do is_ours "$PID" "$EXE" || break; sleep 0.1; done
+    if is_ours "$PID" "$EXE"; then kill -KILL "$PID"; sleep 0.3; fi
+    is_ours "$PID" "$EXE" && die "pid $PID did not exit"
+    print "stopped Mentra (pid $PID)"
+    # The Now Playing helper exits with Mentra at once, and the Focus log watcher within 2 s.
+    sleep 2.5
+    for kid in $helpers; do
+      if ps -p "$kid" -o command= 2>/dev/null | grep -qE 'mentra-nowplaying\.pl|mentra-log|/usr/bin/log'; then
+        kill "$kid" && print "stopped a leftover helper (pid $kid)"
+      fi
+    done
+  fi
+
+  [[ -n ${APP-} && -d $APP ]] && "$LSREGISTER" -u "$APP" > /dev/null 2>&1
+  defaults delete "$BUNDLE_ID" > /dev/null 2>&1
+  rm -f "$HOME/Library/Preferences/$BUNDLE_ID.plist"
+  [[ -n ${RUN-} && $RUN == $RUNS/* ]] && rm -rf "$RUN/app" "$RUN/home"
+  rm -f "$CURRENT"
+  print -r -- "removed the copy, its home and its preferences; evidence kept in ${EVIDENCE-?}:"
+  ls -1 "${EVIDENCE-/nonexistent}" 2>/dev/null | sed 's/^/  /'
+}
+
+cmd_runs() {
+  local run
+  for run in $RUNS/*(N/); do
+    print -r -- "${run:t}  $(ls "$run/evidence" 2>/dev/null | wc -l | tr -d ' ') evidence files  $run/evidence"
+  done
+  [[ -L $CURRENT ]] && print -r -- "active: ${CURRENT:A}"
+}
+
+case ${1-help} in
+  build) shift; cmd_build "$@" ;;
+  launch) shift; cmd_launch "$@" ;;
+  doctor) shift; cmd_doctor "$@" ;;
+  state) shift; cmd_state "$@" ;;
+  expect) shift; cmd_expect "$@" ;;
+  cmd) shift; cmd_cmd "$@" ;;
+  snapshot) shift; cmd_snapshot "$@" ;;
+  windows) shift; cmd_windows "$@" ;;
+  shot) shift; cmd_shot "$@" ;;
+  hook) shift; cmd_hook "$@" ;;
+  probe) shift; cmd_probe "$@" ;;
+  volume) shift; cmd_volume "$@" ;;
+  logs) shift; cmd_logs "$@" ;;
+  stop) shift; cmd_stop "$@" ;;
+  runs) shift; cmd_runs "$@" ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 2 ;;
+esac

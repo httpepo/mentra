@@ -1,0 +1,48 @@
+// Lists on-screen facts about windows for mentra-verify, without screen-recording access for the pixels.
+// Usage: swift windows.swift pid <pid>      every window of one process
+//        swift windows.swift owner <name>   on-screen windows of a named owner, such as SecurityAgent
+// One line per window: id, role (island = Mentra's panel level), onscreen, display, frame in points
+// (top-left origin of the main display), owner, pid and title.
+import CoreGraphics
+import Foundation
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard arguments.count == 2, ["pid", "owner"].contains(arguments[0]) else {
+    FileHandle.standardError.write(Data("usage: windows.swift pid <pid> | owner <name>\n".utf8))
+    exit(2)
+}
+let (mode, value) = (arguments[0], arguments[1])
+
+/// IslandPanel's level: mainMenu + 3, above the menu bar and below pop-up menus.
+let islandLevel = Int(CGWindowLevelForKey(.mainMenuWindow)) + 3
+
+var displayCount: UInt32 = 0
+CGGetActiveDisplayList(0, nil, &displayCount)
+var displays = [CGDirectDisplayID](repeating: 0, count: Int(displayCount))
+CGGetActiveDisplayList(displayCount, &displays, &displayCount)
+
+/// The display that holds the window's top-center point.
+func displayName(of frame: CGRect) -> String {
+    let top = CGPoint(x: frame.midX, y: frame.minY + 1)
+    guard let id = displays.first(where: { CGDisplayBounds($0).contains(top) }) else { return "none" }
+    return CGDisplayIsBuiltin(id) != 0 ? "builtin" : "external-\(id)"
+}
+
+let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+for window in windows {
+    let owner = window[kCGWindowOwnerName as String] as? String ?? ""
+    let pid = window[kCGWindowOwnerPID as String] as? Int ?? 0
+    let onscreen = window[kCGWindowIsOnscreen as String] as? Bool ?? false
+    switch mode {
+    case "pid": guard String(pid) == value else { continue }
+    default: guard owner == value, onscreen else { continue }
+    }
+    let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+    let layer = window[kCGWindowLayer as String] as? Int ?? 0
+    let role = layer == islandLevel ? "island" : layer == 0 ? "window" : "layer\(layer)"
+    let id = window[kCGWindowNumber as String] as? Int ?? 0
+    let title = window[kCGWindowName as String] as? String ?? ""
+    print("id=\(id) role=\(role) onscreen=\(onscreen ? 1 : 0) display=\(displayName(of: frame)) "
+        + "x=\(Int(frame.minX)) y=\(Int(frame.minY)) w=\(Int(frame.width)) h=\(Int(frame.height)) "
+        + "owner=\(owner) pid=\(pid) title=\(title)")
+}
