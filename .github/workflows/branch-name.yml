@@ -1,0 +1,21 @@
+# Fails a pull request whose branch still has the random name of its Claude Code worktree.
+# Runs the same command as the pre-push hook in .githooks.
+name: Branch name
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  branch-name:
+    name: Branch name
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the branch name
+        # The branch name comes from the pull request's author, so it reaches the script through env, never inline.
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: Tools/check-branch-name.sh "$BRANCH"
