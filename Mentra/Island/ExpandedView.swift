@@ -12,7 +12,8 @@ struct ExpandedView: View {
                 .frame(height: model.metrics.notch.height)
             Group {
                 switch page {
-                case .nowPlaying: NowPlayingPage(service: model.hub.nowPlaying)
+                case .nowPlaying:
+                    NowPlayingPage(service: model.hub.nowPlaying, isShowingQueue: Bindable(model).isShowingQueue)
                 case .weather: WeatherPage(service: model.hub.weather)
                 case .agent: AgentPage(service: model.hub.agent)
                 case .shelf: ShelfPage(service: model.hub.shelf)

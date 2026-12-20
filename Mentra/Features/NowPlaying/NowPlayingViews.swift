@@ -59,11 +59,13 @@ private struct LevelBars: View {
 
 struct NowPlayingPage: View {
     let service: NowPlayingService
+    /// True while the page shows the playing app's queue where the song's name and progress are.
+    @Binding var isShowingQueue: Bool
 
     var body: some View {
         ZStack {
             if let track = service.playback.track {
-                TrackPanel(service: service, track: track)
+                TrackPanel(service: service, track: track, isShowingQueue: $isShowingQueue)
                     .transition(.opacity)
             } else {
                 IdlePanel()
@@ -95,6 +97,7 @@ private struct IdlePanel: View {
 private struct TrackPanel: View {
     let service: NowPlayingService
     let track: Track
+    @Binding var isShowingQueue: Bool
     @AppStorage(Prefs.matchSongColor) private var matchSongColor: Bool
     @AppStorage(Prefs.showLyrics) private var showLyrics: Bool
 
@@ -114,32 +117,42 @@ private struct TrackPanel: View {
                 .transition(.opacity)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(track.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Text(track.artist)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
-                    .padding(.top, 1)
-                Spacer(minLength: 4)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
-                    let position = service.playback.position(at: context.date)
-                    VStack(alignment: .leading, spacing: 7) {
-                        if let lyrics {
-                            LyricLine(line: lyrics.line(at: position), tint: tint)
+                if isShowingQueue {
+                    QueuePanel(upNext: service.upNext, track: track, tint: tint) { service.perform($0) }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.blurReplace)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(track.title)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        Text(track.artist)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                            .padding(.top, 1)
+                        Spacer(minLength: 4)
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
+                            let position = service.playback.position(at: context.date)
+                            VStack(alignment: .leading, spacing: 7) {
+                                if let lyrics {
+                                    LyricLine(line: lyrics.line(at: position), tint: tint)
+                                }
+                                if let duration = track.duration {
+                                    ScrubBar(position: position, duration: duration, tint: tint) { service.seek(to: $0) }
+                                }
+                            }
                         }
-                        if let duration = track.duration {
-                            ScrubBar(position: position, duration: duration, tint: tint) { service.seek(to: $0) }
-                        }
+                        Spacer(minLength: 4)
                     }
+                    .transition(.blurReplace)
                 }
-                Spacer(minLength: 4)
-                ControlsRow(service: service)
+                ControlsRow(service: service, isShowingQueue: $isShowingQueue)
             }
         }
         .animation(.smooth(duration: 0.3), value: track.artwork?.data)
         .animation(.smooth(duration: 0.3), value: lyrics == nil)
+        .animation(.smooth(duration: 0.28), value: isShowingQueue)
         .task(id: track.key) { await service.refreshModes() }
     }
 }
@@ -171,7 +184,7 @@ private struct ScrubBar: View {
     var body: some View {
         let shown = dragPosition ?? position
         HStack(spacing: 8) {
-            Text(Self.clock(shown))
+            Text(shown.clock)
                 .frame(width: 34, alignment: .trailing)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -192,29 +205,24 @@ private struct ScrubBar: View {
                     })
             }
             .frame(height: 14)
-            Text("-" + Self.clock(duration - shown))
+            Text("-" + (duration - shown).clock)
                 .frame(width: 38, alignment: .leading)
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
         .foregroundStyle(.white.opacity(0.5))
         .animation(.snappy(duration: 0.15), value: dragPosition == nil)
     }
-
-    static func clock(_ seconds: TimeInterval) -> String {
-        let total = Int(max(seconds, 0))
-        let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
-    }
 }
 
 private struct ControlsRow: View {
     let service: NowPlayingService
+    @Binding var isShowingQueue: Bool
     @AppStorage(Prefs.musicLeftButton) private var leftButton: LeftButton
 
     var body: some View {
         HStack(spacing: 0) {
             ModeButton(kind: leftButton, modes: currentModes) { service.performLeftButton(leftButton) }
-                .frame(width: 30, alignment: .leading)
+                .frame(width: Self.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 24) {
                 IslandButton(symbol: "backward.fill", size: 15) { service.previousTrack() }
@@ -224,10 +232,27 @@ private struct ControlsRow: View {
                 IslandButton(symbol: "forward.fill", size: 15) { service.nextTrack() }
             }
             Spacer(minLength: 0)
-            OutputMenu(outputs: service.outputs)
-                .frame(width: 30, alignment: .trailing)
+            HStack(spacing: 0) {
+                if offersQueue {
+                    QueueButton(isOn: $isShowingQueue)
+                        .transition(.opacity)
+                }
+                OutputMenu(outputs: service.outputs)
+                    .frame(width: 30, alignment: .trailing)
+            }
+            .frame(width: Self.sideWidth, alignment: .trailing)
         }
         .frame(height: 30)
+        .animation(.smooth(duration: 0.2), value: offersQueue)
+    }
+
+    /// Room for two buttons on each side, so the transport buttons stay centered.
+    private static let sideWidth: CGFloat = 60
+
+    /// True for an app whose queue Mentra shows, and for Spotify before it is connected, where the queue's place
+    /// says how to connect it. The button also stays while the queue is open, as the way back.
+    private var offersQueue: Bool {
+        isShowingQueue || service.upNext != nil || service.scriptablePlayer == .spotify
     }
 
     private var currentModes: PlayerModes? {
@@ -262,6 +287,19 @@ private struct ModeButton: View {
             .opacity(isOn ? 1 : 0.4)
             .disabled(!isAvailable)
             .help(kind.title)
+    }
+}
+
+/// Switches the page between the song and its app's queue.
+private struct QueueButton: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        IslandButton(symbol: "list.bullet", size: 13) { isOn.toggle() }
+            .opacity(isOn ? 1 : 0.55)
+            .background(.white.opacity(isOn ? 0.16 : 0), in: .rect(cornerRadius: 8))
+            .frame(width: 30)
+            .help("Queue")
     }
 }
 
@@ -320,7 +358,7 @@ private struct OutputMenu: View {
 
 // MARK: - Shared pieces
 
-private struct ArtworkView: View {
+struct ArtworkView: View {
     let artwork: Artwork?
     let side: CGFloat
     let cornerRadius: CGFloat
@@ -369,6 +407,15 @@ private enum AppIcons {
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         cache[bundleID] = icon
         return icon
+    }
+}
+
+extension TimeInterval {
+    /// The time as a player shows it: "3:07", or "1:02:03" from an hour up.
+    var clock: String {
+        let total = Int(max(self, 0))
+        let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
     }
 }
 
