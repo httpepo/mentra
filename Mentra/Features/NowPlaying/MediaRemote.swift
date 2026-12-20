@@ -7,6 +7,22 @@ enum MediaRemote {
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5
+        case removeFromPlaybackQueue = 129
+        case reorderPlaybackQueue = 130
+        case playItemInPlaybackQueue = 131
+    }
+
+    /// An option of a command, named by the string constant MediaRemote exports for it.
+    enum Option: String {
+        /// The queue item to play, remove or move.
+        case contentItemID = "kMRMediaRemoteOptionContentItemID"
+        /// The queue item that a moved item goes after.
+        case insertAfterContentItemID = "kMRMediaRemoteOptionInsertAfterContentItemID"
+
+        /// The constant's value, or nil when this macOS does not export it.
+        fileprivate var key: String? {
+            MediaRemote.framework.flatMap { dlsym($0, rawValue) }.map { $0.load(as: CFString.self) as String }
+        }
     }
 
     private typealias SendCommandFunction = @convention(c) (UInt32, CFDictionary?) -> Bool
@@ -18,8 +34,32 @@ enum MediaRemote {
     private static let setElapsedTime = framework.flatMap { dlsym($0, "MRMediaRemoteSetElapsedTime") }
         .map { unsafeBitCast($0, to: SetElapsedTimeFunction.self) }
 
-    static func send(_ command: Command) {
-        _ = sendCommand?(command.rawValue, nil)
+    /// Returns false when this macOS lacks the function or a key of `options`, so nothing was sent.
+    @discardableResult
+    static func send(_ command: Command, options: [Option: String] = [:]) -> Bool {
+        var dictionary: [String: String] = [:]
+        for (option, value) in options {
+            guard let key = option.key else { return false }
+            dictionary[key] = value
+        }
+        guard let sendCommand else { return false }
+        _ = sendCommand(command.rawValue, dictionary.isEmpty ? nil : dictionary as CFDictionary)
+        return true
+    }
+
+    /// Asks the Now Playing app to play, remove or move a song in its queue. A move to the top of Up Next goes
+    /// after `current`, the playing song's item. Returns false when nothing was sent.
+    @discardableResult
+    static func send(_ command: QueueCommand, current: QueueItemID?) -> Bool {
+        switch command {
+        case .play(let item):
+            return send(.playItemInPlaybackQueue, options: [.contentItemID: item.raw])
+        case .remove(let item):
+            return send(.removeFromPlaybackQueue, options: [.contentItemID: item.raw])
+        case .move(let item, let after):
+            guard let anchor = after ?? current else { return false }
+            return send(.reorderPlaybackQueue, options: [.contentItemID: item.raw, .insertAfterContentItemID: anchor.raw])
+        }
     }
 
     static func seek(to position: TimeInterval) {
