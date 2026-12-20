@@ -16,6 +16,14 @@ struct Track: Equatable {
     /// The app that reported the song.
     var bundleID: String?
     var artwork: Artwork?
+    /// The song's item in the app's queue, which queue commands name. Nil for apps without a queue.
+    var itemID: QueueItemID?
+    /// Nil for AAC, and for apps that report no format.
+    var quality: AudioQuality?
+    /// Nil when the app reports no mix into the next song.
+    var transition: SongTransition?
+    /// True while the app mixes this song into the next one.
+    var isInTransition: Bool
 
     var key: SongKey {
         SongKey(title: title, artist: artist, album: album, duration: Int((duration ?? 0).rounded()))
@@ -53,6 +61,62 @@ struct Artwork: Equatable {
     }
 
     static func == (lhs: Artwork, rhs: Artwork) -> Bool { lhs.data == rhs.data }
+}
+
+/// Apple Music's lossless and spatial formats. Nil (no badge) for AAC and for every other app.
+enum AudioQuality: Equatable {
+    /// ALAC up to 48 kHz.
+    case lossless(bitDepth: Int, sampleRate: Double)
+    /// ALAC above 48 kHz.
+    case hiResLossless(bitDepth: Int, sampleRate: Double)
+    /// An E-AC-3 or AC-4 stream, or spatial audio with more than two channels.
+    case dolbyAtmos
+
+    var title: String {
+        switch self {
+        case .lossless: "Lossless"
+        case .hiResLossless: "Hi-Res Lossless"
+        case .dolbyAtmos: "Dolby Atmos"
+        }
+    }
+
+    /// The bit depth and sample rate of a lossless song, such as "24-bit/96 kHz", as far as the app reports them.
+    var detail: String? {
+        switch self {
+        case .lossless(let bitDepth, let sampleRate), .hiResLossless(let bitDepth, let sampleRate):
+            guard sampleRate > 0 else { return nil }
+            let rate = String(format: "%g kHz", sampleRate / 1000)
+            return bitDepth > 0 ? "\(bitDepth)-bit/\(rate)" : rate
+        case .dolbyAtmos:
+            return nil
+        }
+    }
+
+    /// Reads the format the app reports for the song as it plays. `codec` is the FourCC's text, such as "alac" or
+    /// "qaac". Apple's protected streams put a letter before the base format, as in "qaac" for AAC (measured), so
+    /// the codec is matched by its last letters. `spatialized` counts only together with `multiChannel`, so stereo
+    /// that is merely rendered spatially gets no badge.
+    init?(codec: String, sampleRate: Double, bitDepth: Int, spatialized: Bool, multiChannel: Bool) {
+        let format = codec.lowercased().filter { $0.isLetter || $0.isNumber }
+        if format.hasSuffix("lac") {
+            self = sampleRate > 48_000 ? .hiResLossless(bitDepth: bitDepth, sampleRate: sampleRate)
+                                       : .lossless(bitDepth: bitDepth, sampleRate: sampleRate)
+        } else if format.hasSuffix("ec3") || format.hasSuffix("ac4") || (spatialized && multiChannel) {
+            self = .dolbyAtmos
+        } else {
+            return nil
+        }
+    }
+}
+
+/// When the playing app mixes this song into the next one, in seconds into this song.
+struct SongTransition: Equatable {
+    var start: TimeInterval
+    var end: TimeInterval
+    /// Raw MediaRemote style. 3 is "Dead-Air Removal" (measured): silence trimmed, no audible mix.
+    var style: Int
+
+    var isAudibleMix: Bool { style != 3 }
 }
 
 /// The music state the island shows.
@@ -99,15 +163,15 @@ enum Playback: Equatable {
         switch (self, report) {
         case (_, .nothing):
             .stopped
-        case (.playing(_, let since), .track(let track, isPlaying: true)):
+        case (.playing(_, let since), .track(let track, isPlaying: true, _)):
             .playing(track, since: since)
-        case (_, .track(let track, isPlaying: true)):
+        case (_, .track(let track, isPlaying: true, _)):
             .playing(track, since: now)
-        case (.playing, .track(let track, isPlaying: false)):
+        case (.playing, .track(let track, isPlaying: false, _)):
             .paused(track, since: now)
-        case (.paused(_, let since), .track(let track, isPlaying: false)):
+        case (.paused(_, let since), .track(let track, isPlaying: false, _)):
             .paused(track, since: since)
-        case (.stopped, .track(let track, isPlaying: false)), (.dormant, .track(let track, isPlaying: false)):
+        case (.stopped, .track(let track, isPlaying: false, _)), (.dormant, .track(let track, isPlaying: false, _)):
             .dormant(track)
         }
     }
@@ -128,33 +192,57 @@ enum Playback: Equatable {
 /// What one line from MentraBridge says.
 enum Report: Equatable {
     case nothing
-    case track(Track, isPlaying: Bool)
+    /// `upNext` is nil when the app accepts no queue commands.
+    case track(Track, isPlaying: Bool, upNext: UpNext?)
 
     var track: Track? {
-        if case .track(let track, _) = self { track } else { nil }
+        if case .track(let track, _, _) = self { track } else { nil }
+    }
+
+    var upNext: UpNext? {
+        if case .track(_, _, let upNext) = self { upNext } else { nil }
+    }
+
+    /// Every decoded artwork in the report, the song's and its queue's, for the next line to reuse.
+    var artworks: [Artwork] {
+        guard case .track(let track, _, let upNext) = self else { return [] }
+        return ([track.artwork] + (upNext?.items.map(\.artwork) ?? [])).compactMap { $0 }
     }
 
     /// The same report with the song moved to `position` at `now`, to show a seek before the app confirms it.
     func seeking(to position: TimeInterval, at now: Date) -> Report {
-        guard case .track(var track, let isPlaying) = self else { return self }
+        guard case .track(var track, let isPlaying, let upNext) = self else { return self }
         track.elapsed = position
         track.reference = now
-        return .track(track, isPlaying: isPlaying)
+        return .track(track, isPlaying: isPlaying, upNext: upNext)
+    }
+
+    /// The same report with `command` applied to the queue, to show it before the app confirms it.
+    func applying(_ command: QueueCommand) -> Report {
+        guard case .track(let track, let isPlaying, let upNext?) = self else { return self }
+        return .track(track, isPlaying: isPlaying, upNext: upNext.applying(command))
     }
 }
 
 extension Report {
     /// Parses one JSON line from MentraBridge (MentraBridge/MentraBridge.m lists its fields).
     /// `now` and `uptime` are this process's wall clock and system uptime, read together, which turn the line's
-    /// uptime stamp into a date. `previousArtwork` is reused when the artwork is unchanged, which skips decoding.
-    init(bridgeLine: Data, now: Date, uptime: TimeInterval, previousArtwork: Artwork?) throws {
+    /// uptime stamp into a date. An artwork in `previousArtworks` is reused when the line carries the same bytes,
+    /// so the song's artwork and its queue's are not decoded again on every line.
+    init(bridgeLine: Data, now: Date, uptime: TimeInterval, previousArtworks: [Artwork]) throws {
         let line = try JSONDecoder().decode(BridgeLine.self, from: bridgeLine)
         guard let title = line.title, !title.isEmpty else {
             self = .nothing
             return
         }
-        let artworkData = line.artworkData.flatMap { Data(base64Encoded: $0) }
-        let artwork = artworkData.flatMap { $0 == previousArtwork?.data ? previousArtwork : Artwork(data: $0) }
+        func artwork(_ base64: String?) -> Artwork? {
+            guard let data = base64.flatMap({ Data(base64Encoded: $0) }) else { return nil }
+            return previousArtworks.first { $0.data == data } ?? Artwork(data: data)
+        }
+        let quality = line.audioFormat.flatMap { format in
+            AudioQuality(codec: format.codec ?? "", sampleRate: format.sampleRate ?? 0, bitDepth: format.bitDepth ?? 0,
+                         spatialized: format.spatialized ?? false, multiChannel: format.multiChannel ?? false)
+        }
         let track = Track(title: title,
                           artist: line.artist ?? "",
                           album: line.album ?? "",
@@ -163,8 +251,19 @@ extension Report {
                           reference: now.addingTimeInterval((line.timestamp ?? uptime) - uptime),
                           rate: line.playbackRate ?? (line.playing ? 1 : 0),
                           bundleID: line.bundleIdentifier,
-                          artwork: artwork)
-        self = .track(track, isPlaying: line.playing)
+                          artwork: artwork(line.artworkData),
+                          itemID: line.contentItemID.map(QueueItemID.init(raw:)),
+                          quality: quality,
+                          transition: line.transition.map { SongTransition(start: $0.start, end: $0.end, style: $0.style) },
+                          isInTransition: line.inTransition ?? false)
+        let names = Set(line.queueAbilities ?? [])
+        let abilities = QueueAbilities(QueueAbilities.names.filter { names.contains($0.name) }.map(\.ability))
+        let items = (line.queue ?? []).map { entry in
+            QueueItem(id: QueueItemID(raw: entry.id), title: entry.title ?? "", artist: entry.artist ?? "",
+                      album: entry.album ?? "", duration: entry.duration.flatMap { $0 > 0 ? $0 : nil },
+                      artwork: artwork(entry.artworkData))
+        }
+        self = .track(track, isPlaying: line.playing, upNext: abilities.isEmpty ? nil : UpNext(items: items, abilities: abilities))
     }
 }
 
@@ -179,4 +278,33 @@ private struct BridgeLine: Decodable {
     var playing: Bool
     var bundleIdentifier: String?
     var artworkData: String?
+    var contentItemID: String?
+    var inTransition: Bool?
+    var audioFormat: AudioFormat?
+    var transition: Transition?
+    var queueAbilities: [String]?
+    var queue: [QueueEntry]?
+
+    struct AudioFormat: Decodable {
+        var codec: String?
+        var sampleRate: Double?
+        var bitDepth: Int?
+        var spatialized: Bool?
+        var multiChannel: Bool?
+    }
+
+    struct Transition: Decodable {
+        var start: Double
+        var end: Double
+        var style: Int
+    }
+
+    struct QueueEntry: Decodable {
+        var id: String
+        var title: String?
+        var artist: String?
+        var album: String?
+        var duration: Double?
+        var artworkData: String?
+    }
 }
