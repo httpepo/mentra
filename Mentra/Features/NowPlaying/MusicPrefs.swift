@@ -81,4 +81,6 @@ extension Prefs {
     static let matchSongColor = PrefKey("music.matchSongColor", true)
     static let showLyrics = PrefKey("music.showLyrics", true)
     static let animatedArtwork = PrefKey("music.animatedArtwork", true)
+    /// The Client ID of the user's own Spotify app. Not a secret: PKCE needs no client secret.
+    static let spotifyClientID = PrefKey("music.spotify.clientID", "")
 }

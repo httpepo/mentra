@@ -52,6 +52,7 @@ struct MusicSettingsPane: View {
             }
 
             AnimatedArtworkSection(artwork: service.animatedArtwork)
+            SpotifySettingsSection(connection: service.spotify)
             LastFMSettingsSection(service: lastFM)
         }
         .formStyle(.grouped)
