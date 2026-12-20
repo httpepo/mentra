@@ -107,10 +107,15 @@ final class DebugCommands {
             + "inTransition=\(track?.isInTransition ?? false) keyFocus=false"
     }
 
-    /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1.
+    /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1. Acts only on the queue
+    /// that NowPlayingProbe publishes (items named "probe-…"): when the probe stops, the island shows the user's own
+    /// player again, and a scripted command must never change the user's Up Next.
     private func queueCommand(_ argument: String) {
         let fields = argument.split(separator: " ").map(String.init)
         let items = hub.nowPlaying.upNext?.items ?? []
+        guard items.allSatisfy({ $0.id.raw.hasPrefix("probe-") }) else {
+            return NSLog("Mentra debug: queue acts only on NowPlayingProbe's queue, and the island shows another player's")
+        }
         func song(at field: String) -> QueueItem? {
             guard let position = Int(field), items.indices.contains(position - 1) else { return nil }
             return items[position - 1]
