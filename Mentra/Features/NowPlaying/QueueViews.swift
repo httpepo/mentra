@@ -23,17 +23,6 @@ struct QueuePanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
                     .multilineTextAlignment(.center)
-                if track.bundleID == ScriptablePlayer.spotify.rawValue, upNext == nil {
-                    Button { SettingsWindowController.shared.show(pane: .music) } label: {
-                        Text("Open Settings")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(.white.opacity(0.14), in: .capsule)
-                    }
-                    .buttonStyle(PressableStyle())
-                    .padding(.top, 6)
-                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -46,9 +35,6 @@ struct QueuePanel: View {
             .map { FileManager.default.displayName(atPath: $0.path) }
         if upNext != nil {
             return ("The Queue Is Empty", "Songs you queue in \(app ?? "the app") show up here.")
-        }
-        if track.bundleID == ScriptablePlayer.spotify.rawValue {
-            return ("Spotify Isn't Connected", "Connect it in Settings › Music to see its queue.")
         }
         return ("No Queue", "\(app ?? "This app") doesn't share its queue.")
     }

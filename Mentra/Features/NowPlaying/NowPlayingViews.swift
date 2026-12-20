@@ -165,7 +165,6 @@ private struct TrackPanel: View {
                 if isShowingQueue {
                     QueuePanel(upNext: service.upNext, track: track, tint: tint) { service.perform($0) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .onAppear { service.refreshQueue() }
                         .transition(.blurReplace)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -342,10 +341,9 @@ private struct ControlsRow: View {
     /// Room for two buttons on each side, so the transport buttons stay centered.
     private static let sideWidth: CGFloat = 60
 
-    /// True for an app whose queue Mentra shows, and for Spotify before it is connected, where the queue's place
-    /// says how to connect it. The button also stays while the queue is open, as the way back.
+    /// True for an app whose queue Mentra shows. The button also stays while the queue is open, as the way back.
     private var offersQueue: Bool {
-        isShowingQueue || service.upNext != nil || service.scriptablePlayer == .spotify
+        isShowingQueue || service.upNext != nil
     }
 
     private var currentModes: PlayerModes? {
@@ -433,7 +431,7 @@ private struct IslandButton: View {
     }
 }
 
-struct PressableStyle: ButtonStyle {
+private struct PressableStyle: ButtonStyle {
     /// How far the label shrinks while pressed.
     var pressedScale: CGFloat = 0.86
     @Environment(\.isEnabled) private var isEnabled

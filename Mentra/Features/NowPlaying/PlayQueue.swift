@@ -1,6 +1,6 @@
 import Foundation
 
-/// Names one song in the playing app's queue: a MediaRemote content item identifier, or a Spotify track URI.
+/// Names one song in the playing app's queue: a MediaRemote content item identifier.
 struct QueueItemID: Hashable {
     let raw: String
 }
