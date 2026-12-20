@@ -40,7 +40,7 @@ enum MediaRemote {
         .map { unsafeBitCast($0, to: SetElapsedTimeFunction.self) }
 
     static func send(_ command: Command) {
-        send(command.rawValue)
+        _ = send(command.rawValue)
     }
 
     /// Returns false when this macOS lacks the function or a key of `options`, so nothing was sent.
