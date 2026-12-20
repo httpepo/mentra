@@ -35,6 +35,21 @@ struct Track: Equatable {
         transition?.start ?? duration
     }
 
+    /// True while the app mixes this song into the next one so that both are heard. Dead-air removal is a
+    /// transition too, but no mix is heard.
+    var isMixing: Bool {
+        isInTransition && transition?.isAudibleMix == true
+    }
+
+    /// How far the mix into the next song has come at `position`: 0 at the transition's start and 1 at its end,
+    /// eased in and out so what follows it starts and settles gently. Nil while the song is not mixing.
+    func mixProgress(at position: TimeInterval) -> Double? {
+        guard isMixing, let transition else { return nil }
+        let length = transition.end - transition.start
+        let progress = length > 0 ? min(max((position - transition.start) / length, 0), 1) : 1
+        return progress * progress * (3 - 2 * progress)
+    }
+
     /// The position at `date` while the song plays.
     func position(at date: Date) -> TimeInterval {
         clamped(elapsed + date.timeIntervalSince(reference) * rate)

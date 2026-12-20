@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - Compact island
 
-/// The artwork in the left wing and thin bars in the right one that move while music plays.
+/// The artwork in the left wing and thin bars in the right one that move while music plays. While the app mixes into
+/// the next song, the next song's artwork fades in over the artwork and the bars ripple.
 struct NowPlayingCompactView: View {
     let service: NowPlayingService
     let metrics: NotchMetrics
@@ -13,23 +14,34 @@ struct NowPlayingCompactView: View {
         let side = max(metrics.notch.height - 10, 14)
         CompactWings(metrics: metrics) {
             ArtworkView(artwork: track?.artwork, side: side, cornerRadius: side * 0.26)
+                .overlay {
+                    NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
+                                   side: side, cornerRadius: side * 0.26, style: .fade)
+                }
                 .id(track?.artwork?.data)
                 .transition(.opacity)
         } trailing: {
-            LevelBars(isPlaying: service.playback.isPlaying, tint: track?.tint(matching: matchSongColor) ?? .white,
-                      height: side * 0.62)
+            LevelBars(isPlaying: service.playback.isPlaying, isMixing: track?.isMixing == true,
+                      tint: track?.tint(matching: matchSongColor) ?? .white, height: side * 0.62)
         }
         .animation(.smooth(duration: 0.3), value: track?.artwork?.data)
+        .animation(.smooth(duration: 0.4), value: track?.isMixing)
     }
 }
 
 /// Thin bars that bounce while playing and lie flat while paused.
 private struct LevelBars: View {
     let isPlaying: Bool
+    /// Ripples the bars out from the middle in a wave instead of bouncing them.
+    let isMixing: Bool
     let tint: Color
     let height: CGFloat
 
     private static let speeds: [Double] = [5.2, 7.7, 6.3, 8.6, 5.8, 7.1]
+    /// Waves a second that start from the middle bars while mixing.
+    private static let rippleRate = 1.1
+    /// How far a wave lags behind for each bar it travels out, in waves.
+    private static let rippleLag = 0.2
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.14, paused: !isPlaying)) { context in
@@ -49,6 +61,10 @@ private struct LevelBars: View {
 
     private func level(_ index: Int, at time: Double) -> CGFloat {
         guard isPlaying else { return 0.16 }
+        if isMixing {
+            let distance = abs(Double(index) - Double(Self.speeds.count - 1) / 2)
+            return 0.25 + 0.75 * (0.5 + 0.5 * sin(2 * .pi * (time * Self.rippleRate - distance * Self.rippleLag)))
+        }
         let speed = Self.speeds[index]
         let wave = abs(sin(time * speed / 2 + Double(index))) * 0.6 + abs(sin(time * speed / 3.1 + 2)) * 0.4
         return 0.22 + 0.78 * wave
@@ -112,6 +128,17 @@ private struct TrackPanel: View {
                             .id(url)
                     }
                 }
+                .overlay {
+                    NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
+                                   side: 112, cornerRadius: 16, style: .sweep)
+                }
+                .overlay {
+                    if track.isMixing {
+                        MixRing(tint: tint, cornerRadius: 21)
+                            .padding(-5)
+                            .transition(.opacity)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
                 .id(track.artwork?.data)
                 .transition(.opacity)
@@ -133,6 +160,10 @@ private struct TrackPanel: View {
                                 .foregroundStyle(.white.opacity(0.55))
                                 .lineLimit(1)
                             Spacer(minLength: 0)
+                            if track.isMixing {
+                                TrackBadge(symbol: "arrow.triangle.merge", title: "AutoMix", tint: tint)
+                                    .transition(.opacity)
+                            }
                             if let quality = track.quality {
                                 TrackBadge(title: quality.title)
                                     .help(quality.detail ?? "")
@@ -147,7 +178,9 @@ private struct TrackPanel: View {
                                     LyricLine(line: lyrics.line(at: position), tint: tint)
                                 }
                                 if let duration = track.duration {
-                                    ScrubBar(position: position, duration: duration, tint: tint) { service.seek(to: $0) }
+                                    ScrubBar(position: position, duration: duration,
+                                             mix: track.transition.flatMap { $0.isAudibleMix ? $0 : nil },
+                                             tint: tint) { service.seek(to: $0) }
                                 }
                             }
                         }
@@ -159,6 +192,7 @@ private struct TrackPanel: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: track.artwork?.data)
+        .animation(.smooth(duration: 0.4), value: track.isMixing)
         .animation(.smooth(duration: 0.3), value: lyrics == nil)
         .animation(.smooth(duration: 0.28), value: isShowingQueue)
         .task(id: track.key) { await service.refreshModes() }
@@ -208,6 +242,8 @@ private struct LyricLine: View {
 private struct ScrubBar: View {
     let position: TimeInterval
     let duration: TimeInterval
+    /// An audible transition into the next song, marked as a lighter stretch of the bar so the mix's start shows.
+    let mix: SongTransition?
     let tint: Color
     let seek: (TimeInterval) -> Void
     @State private var dragPosition: TimeInterval?
@@ -220,6 +256,13 @@ private struct ScrubBar: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.2))
+                    if let mix {
+                        let start = min(max(mix.start / duration, 0), 1)
+                        let width = max(proxy.size.width * (min(max(mix.end / duration, start), 1) - start), 4)
+                        Capsule().fill(.white.opacity(0.45))
+                            .frame(width: width)
+                            .offset(x: min(proxy.size.width * start, proxy.size.width - width))
+                    }
                     Capsule().fill(tint)
                         .frame(width: max(proxy.size.height, proxy.size.width * min(shown / duration, 1)))
                 }
