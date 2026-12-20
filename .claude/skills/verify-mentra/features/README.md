@@ -19,7 +19,7 @@ This folder is the maintained source for verifying what a Mentra user sees and d
 
 ## Proof and skip reporting
 
-- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`).
+- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`).
 - Capture the action and the resulting state: the `state.log` line before and after, plus a snapshot of the result. Open each PNG and say what it shows.
 - Pair every visible result with its side effect when the feature has one: files consumed or written in the run's home, preferences in `app.mentra.Mentra.verify`.
 - Record the feature ID and entry point with each artifact.
@@ -41,7 +41,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 
 - [Island presentation and pages](./island.md): the closed island, its window, opening and closing it, pages and the header badge.
 - [Overlays](./overlays.md): volume, brightness, battery, AirPods and Focus overlays, their timeout, and the real volume path.
-- [Now Playing](./now-playing.md): the music island and the Now Playing page, driven by the fake probe track.
+- [Now Playing](./now-playing.md): the music island and the Now Playing page, driven by the fake probe track, with its queue, the Up Next card, the quality badge, the AutoMix animation and the player's keyboard focus.
 - [Agents](./agents.md): Claude Code sessions through Mentra's own hook script, from prompt to session end.
 - [Weather](./weather.md): the weather page for a seeded city, the forecast cache, units and layout.
 - [Shelf and AirDrop](./shelf.md): the drop zones that open when files are dragged to the notch, the Shelf page, and AirDrop.
@@ -49,6 +49,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 ## Not mapped yet
 
 - **Settings window.** Reachable without a click: `mentra-verify launch --first-launch` opens it on launch, and `open "<run>/app/Mentra.app"` (without `-n`) asks the running copy to show it. Its controls need clicks.
-- **Menu bar menu and the island's right-click menu.** Clicks only.
+- **Menu bar menu and the right-click menus of the island, the left button and the queue's rows.** Clicks only.
+- **Last.fm and the Spotify queue.** They need the user's own credentials and an approval in the browser.
 - **Lock screen card.** `mentra-verify cmd "lockcard on"` shows the card as an ordinary window where it would sit (check with `mentra-verify windows`). The real lock screen needs the Mac locked, which a run must never do.
 - **Face Unlock and Equalizer.** Not verifiable with this skill: they need the camera, the user's keychain or system audio recording.

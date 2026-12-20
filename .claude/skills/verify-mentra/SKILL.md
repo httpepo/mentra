@@ -5,14 +5,14 @@ description: Prove a change to Mentra, the macOS notch "Dynamic Island" menu bar
 
 # Verify Mentra
 
-Mentra is a menu bar app (no Dock icon). What the user touches is **the island**: a borderless panel over the notch of the built-in display that grows for overlays (volume, brightness, battery, AirPods, Focus), live activities (music, coding agents) and opens into pages (Now Playing, Weather, Agents). There is also a settings window and a menu bar menu.
+Mentra is a menu bar app (no Dock icon). What the user touches is **the island**: a borderless panel over the notch of the built-in display that grows for overlays (volume, brightness, battery, AirPods, Focus, Up Next), live activities (music, coding agents) and opens into pages (Now Playing, Weather, Agents). There is also a settings window and a menu bar menu.
 
 An agent on this Mac **cannot hover, click, swipe or type**: the agent's process has no Accessibility access (`AXIsProcessTrusted()` is false), which macOS requires for synthesizing input. So every recipe drives Mentra through one of these instead:
 
 | Driver | What it reaches | Kind of proof |
 | --- | --- | --- |
-| Debug channel (`Tools/mentra-debug.sh`, distributed notification `app.mentra.debug`, Debug builds only) | `post`, `expand`, `collapse`, `hover`, `page`, `agent`, `drag`, `drop`, `shelf`, `lockcard`, `state`, `snapshot` (see `Mentra/App/DebugCommands.swift`) | Debug stand-in: calls the same model methods as the pointer and the monitors, but skips hit-testing, gesture tracking and preference filtering |
-| `mentra-verify probe` (`Tools/NowPlayingProbe`) | The system Now Playing → MentraBridge in perl → the music island | Real path |
+| Debug channel (`Tools/mentra-debug.sh`, distributed notification `app.mentra.debug`, Debug builds only) | `post`, `expand`, `collapse`, `hover`, `page`, `agent`, `drag`, `drop`, `shelf`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`, `state`, `snapshot` (see `Mentra/App/DebugCommands.swift`) | Debug stand-in: calls the same model methods as the pointer, the keys and the monitors, but skips hit-testing, gesture tracking and preference filtering. `transition` and `quality` instead edit what the playing app reports. |
+| `mentra-verify probe` (`Tools/NowPlayingProbe`) | The system Now Playing, with a playback queue under `--queue` → MentraBridge in perl → the music island, and queue commands from Mentra back to the probe through MediaRemote | Real path |
 | `mentra-verify volume bump` | The default output device's volume → Mentra's CoreAudio observer → volume overlay | Real path |
 | `mentra-verify hook` | Mentra's own Claude Code hook script → its event inbox → the Agents page | Real path (minus Claude Code itself) |
 | Preferences seeded before launch (`launch --seed`) | Any setting, as if the user had changed it in Settings | Real path for the setting's effect, not for the settings UI |
@@ -56,7 +56,7 @@ It is ready when it prints:
 
 ```text
 READY pid=<pid> build=<git rev> run=<repo>/build/verify/runs/<stamp>
-state: presentation=idle expanded=false hovering=false focus=false shelf=0
+state: presentation=idle expanded=false hovering=false focus=false shelf=0 track="" queue=0 abilities=none quality=none transition=none inTransition=false keyFocus=false queueView=false
 id=<window> role=island onscreen=1 display=builtin x=410 y=0 w=692 h=264 owner=Mentra pid=<pid> title=
 ```
 
@@ -74,18 +74,20 @@ Read-only. Run it after launch and whenever something looks off. Each line is `P
 
 | Command | Does |
 | --- | --- |
-| `mentra-verify state [LABEL]` | Prints `presentation=<id> expanded=<bool> hovering=<bool> focus=<bool> shelf=<count>` and appends it with the time and LABEL to `evidence/state.log`. Fails if more than one instance answers. |
+| `mentra-verify state [LABEL]` | Prints `presentation=<id> expanded=<bool> hovering=<bool> focus=<bool> shelf=<count> track="<title>" queue=<count> abilities=<list\|none> quality=<title\|none> transition=<start-end/style\|none> inTransition=<bool> keyFocus=<bool> queueView=<bool>` and appends it with the time and LABEL to `evidence/state.log`. Fails if more than one instance answers. |
 | `mentra-verify expect PRESENTATION [SECONDS]` | Polls `state` until the presentation matches (default 10 s), and logs it. Use it instead of fixed sleeps. |
-| `mentra-verify cmd "COMMAND"` | Sends one debug command and logs it: `post volume\|brightness\|power\|airPods\|focus`, `dismiss`, `expand`, `collapse`, `hover on\|off`, `page nowPlaying\|weather\|agent\|shelf`, `agent working\|needsYou\|done\|end`, `drag shelf\|airDrop\|end`, `drop shelf\|airDrop PATH[\|PATH…]`, `shelf clear`, `lockcard on\|off`. |
+| `mentra-verify cmd "COMMAND"` | Sends one debug command and logs it: `post volume\|brightness\|power\|airPods\|focus\|upNext`, `dismiss`, `expand`, `collapse`, `hover on\|off`, `page nowPlaying\|weather\|agent\|shelf`, `agent working\|needsYou\|done\|end`, `drag shelf\|airDrop\|end`, `drop shelf\|airDrop PATH[\|PATH…]`, `shelf clear`, `lockcard on\|off`, `queue play\|remove N`, `queue move N M`, `queueview on\|off`, `key playPause\|nextTrack\|previousTrack\|volumeUp\|volumeDown\|close`, `upnext`, `transition on\|off`, `quality lossless\|hires\|atmos\|none`. `queue` acts only on the probe's queue. See [features/now-playing.md](features/now-playing.md). |
 | `mentra-verify snapshot NAME` | Renders the island as it is now to `evidence/NAME.png` and waits for the file. |
 | `mentra-verify windows [NAME]` | Lists the instance's windows (id, role, on screen, display, frame); with NAME, saves to `evidence/NAME.txt`. |
-| `mentra-verify probe [SECONDS] [--artwork]` | Publishes the silent track "Mentra Probe Song" by "Probe Artist" (default 30 s). |
+| `mentra-verify probe [SECONDS] [OPTIONS]` | Publishes the silent 200 s track "Mentra Probe Song" by "Probe Artist" for SECONDS (default 30). `--artwork` adds a cover. `--queue` adds five queued songs, "Queued Song 1" to "Queued Song 5" (`probe-1` to `probe-5`), and takes play, remove and reorder commands. `--format lossless\|hires\|atmos` gives the song an audio format, and `--transition` an audible transition from 190 s to 198 s. `--elapsed SECONDS` starts the song there instead of at 12 s. With `--queue`, `--format` or `--transition`, the song has no artwork. |
 | `mentra-verify volume bump` / `volume restore` | Moves the system output volume 3 points, then puts it back. |
 | `mentra-verify hook FILE` | Runs one Claude Code hook payload (JSON) through the copy's installed hook script, and confirms Mentra read and deleted the event file. Needs `--seed agent.claudeCode -bool true` at launch. |
 | `mentra-verify logs [DURATION]` | The instance's unified log (default last 10 minutes) and its stderr. |
 | `mentra-verify shot NAME` | Captures the island window's real pixels with `screencapture`. Only with the user's consent, see Evidence. |
 
-Presentations are `idle`, `overlay.volume|brightness|power|airPods|focus`, `activity.nowPlaying`, `activity.agent`, `dropping` and `expanded.nowPlaying|weather|agent|shelf`. `shelf=<count>` is the number of files on the shelf. `focus=true` means a Focus mode is on in macOS, read from the system log; while it is on, real battery and AirPods overlays are hidden by default.
+Presentations are `idle`, `overlay.volume|brightness|power|airPods|focus|upNext`, `activity.nowPlaying`, `activity.agent`, `dropping` and `expanded.nowPlaying|weather|agent|shelf`. `shelf=<count>` is the number of files on the shelf. `focus=true` means a Focus mode is on in macOS, read from the system log; while it is on, real battery, AirPods and Up Next overlays are hidden by default.
+
+The music fields describe the song that shows. `queue` counts the songs after it, and `abilities` lists what its app accepts for them (`play`, `remove`, `reorder`), or `none` when the app shares no queue. `quality` is the song's badge. `transition` gives its transition into the next song as start and end in seconds, then MediaRemote's style. Style 3 is dead-air removal, which gets no animation. `inTransition=true` means the app mixes into the next song now. `keyFocus=true` means the island's key sink is the key window, as AppKit reports it, and `queueView=true` means the Now Playing page shows the queue.
 
 ## Evidence
 
@@ -125,6 +127,7 @@ Run it after every run, failed ones included; `launch` refuses while a run is re
 - System state leaks into the copy. Media the user plays shows as `activity.nowPlaying` (for 30 s after a pause by default), Focus comes from the system log, and any volume change shows an overlay. Use `expect` to reach the state a recipe needs instead of assuming `idle`.
 - The user's own Mentra draws its island at the same place and reacts to the same system inputs: it shows the probe's track and the volume bump too.
 - While a run is up, the copy's island sits over the user's notch, and the user may be working. A real pointer over the notch hovers both islands, and a click anywhere outside an open island closes it, the copy's included. When a state shows `expanded=false` or `hovering=true` that no step caused, repeat the step and mention the interference in the report. Keep runs short, and `collapse` before `stop`.
+- While the copy's open island shows the Now Playing page, the copy holds keyboard focus (`keyFocus=true`), and the keys the user types go to its island until it closes. That page is where `expand` and `hover on` open by default. Keep those steps short, or launch with `--seed music.shortcutsEnabled -bool false` when a run needs no player shortcuts.
 - Evidence can show the user's own media: the title and artwork of whatever they played last appear on the Now Playing page. Ask before sharing evidence outside this Mac.
 - `focus` can read `false` for the first seconds after launch, until Mentra has read the Focus history from the system log.
 - The copy is a snapshot of the build at launch. After a rebuild, `stop` and `launch` again; `doctor` warns when they differ.
@@ -132,4 +135,4 @@ Run it after every run, failed ones included; `launch` refuses while a run is re
 - MusicKit is tied to the App ID `app.mentra.Mentra`, and the copy's keychain has no developer token, so Apple Music motion artwork cannot be verified with the copy.
 - Without a seeded city, the weather page asks `ipapi.co` for the user's city from their IP address. Seed `weather.manualCity` (see [features/weather.md](features/weather.md)).
 
-Last proven end to end on 2026-12-19, on macOS 27.3 with Xcode 27.3, beside a running Mentra 1.0.0 from `/Applications`: build, launch, doctor, the full Agents journey through the hook script, stop, and all evidence still present afterwards. The same day's runs also exercised every step of the island, overlay, Now Playing and weather recipes. `launch --first-launch` and `shot` were not exercised.
+Last proven end to end on 2026-12-19, on macOS 27.3 with Xcode 27.3, beside a running Mentra 1.0.0 from `/Applications`: build, launch, doctor, the full Agents journey through the hook script, stop, and all evidence still present afterwards. The same day's runs also exercised every step of the island, overlay and weather recipes, and of the Now Playing recipes that came before the queue. `launch --first-launch` and `shot` were not exercised. On 2026-12-20, runs on the same Mac proved the queue, Up Next, quality, AutoMix and key focus steps of the Now Playing recipe. They showed the probe's queue, format and transition in `state`, `queue move`, `remove` and `play` reaching the probe, `queueview`, the close action leaving the queue and then the island, `keyFocus` turning true and false, and `key nextTrack` reaching the probe. They also showed the Up Next card on its own timer and through `upnext`, and the AutoMix and quality renders. A read of the user's paused Music gave `queue=7 abilities=play,remove,reorder quality=none transition=59.5-61.5/3`. Not exercised: a real pointer or key press, the right-click menus, the artwork click, the Nothing Playing button, and anything that needs Last.fm or Spotify.
