@@ -4,12 +4,13 @@ import MediaPlayer
 // Publishes a silent fake track as the system Now Playing item and prints every remote command it receives,
 // so the Now Playing bridge and Mentra's commands can be checked without playing audio.
 // Usage: NowPlayingProbe [seconds to stay up, default 25] [--artwork] [--queue] [--format lossless|hires|atmos]
-//        [--transition]
+//        [--transition] [--elapsed SECONDS]
 //
 // --queue publishes five more songs as the app's playback queue, through MediaPlayer's private queue data source,
 // the way Music publishes its Up Next. Playing, removing or moving a queued song from Mentra changes the queue and
 // prints the command with the items MediaPlayer decoded from it. --format gives the current song an audio format,
-// and --transition marks it as mixing into the next song, both in its queue item's metadata.
+// and --transition marks it as mixing into the next song, both in its queue item's metadata. --elapsed starts the
+// song at that position instead of 12 s, such as 185 to reach the last 10 s of its 200 s soon.
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let center = MPNowPlayingInfoCenter.default()
@@ -44,7 +45,7 @@ let format = arguments.firstIndex(of: "--format").flatMap { arguments.indices.co
 let inTransition = arguments.contains("--transition")
 
 var isPlaying = true
-var elapsed = 12.0
+var elapsed = arguments.firstIndex(of: "--elapsed").flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil } ?? 12
 var elapsedAt = Date()
 
 func publish() {
