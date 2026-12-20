@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.islands = islands
         keepAwake.set(Prefs.get(Prefs.keepDisplayAwake))
         #if DEBUG
-        debugCommands = DebugCommands(hub: hub) { [weak self] in self?.islands?.models ?? [] }
+        debugCommands = DebugCommands(hub: hub) { [weak self] in self?.islands?.windowControllers ?? [] }
         #endif
 
         let center = NotificationCenter.default

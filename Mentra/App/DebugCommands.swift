@@ -12,6 +12,8 @@ import SwiftUI
 ///     state /path/log.txt         append the first island's state and the music player's
 ///     queue play|remove N | queue move N M   act on the Nth song in Up Next (1-based) as a click would;
 ///                                 move puts it at position M
+///     key playPause|nextTrack|previousTrack|volumeUp|volumeDown|close   run a player shortcut's action on the
+///                                 first island, as its key would
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
 ///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
@@ -23,10 +25,10 @@ import SwiftUI
 @MainActor
 final class DebugCommands {
     private let hub: Hub
-    private let islands: () -> [IslandModel]
+    private let islands: () -> [IslandWindowController]
     private var observer: NSObjectProtocol?
 
-    init(hub: Hub, islands: @escaping () -> [IslandModel]) {
+    init(hub: Hub, islands: @escaping () -> [IslandWindowController]) {
         self.hub = hub
         self.islands = islands
         observer = DistributedNotificationCenter.default().addObserver(
@@ -40,7 +42,8 @@ final class DebugCommands {
     private func run(_ command: String) {
         let parts = command.split(separator: " ", maxSplits: 1).map(String.init)
         let argument = parts.count > 1 ? parts[1] : ""
-        let model = islands().first
+        let island = islands().first
+        let model = island?.model
         switch parts.first {
         case "snapshot": if let model { snapshot(model, to: argument) }
         case "post":
@@ -79,8 +82,13 @@ final class DebugCommands {
             guard fields.count == 2 else { return NSLog("Mentra debug: fetch needs FILE|PATH") }
             hub.nowPlaying.animatedArtwork.debugFetch(fields[1], writingTo: URL(fileURLWithPath: fields[0]))
         case "queue": queueCommand(argument)
+        case "key":
+            guard let action = PlayerAction(rawValue: argument) else {
+                return NSLog("Mentra debug: key needs one of \(PlayerAction.allCases.map(\.rawValue).joined(separator: "|"))")
+            }
+            if let model { action.perform(on: model) }
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState)\n" } ?? "no island\n"
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)
@@ -104,7 +112,7 @@ final class DebugCommands {
         return "track=\"\(track?.title ?? "")\" queue=\(nowPlaying.upNext?.items.count ?? 0) "
             + "abilities=\(abilities.isEmpty ? "none" : abilities.joined(separator: ",")) "
             + "quality=\(track?.quality?.title ?? "none") transition=\(transition) "
-            + "inTransition=\(track?.isInTransition ?? false) keyFocus=false"
+            + "inTransition=\(track?.isInTransition ?? false)"
     }
 
     /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1. Acts only on the queue
