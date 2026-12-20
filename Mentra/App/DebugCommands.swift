@@ -93,6 +93,11 @@ final class DebugCommands {
             guard let action = PlayerAction(rawValue: argument) else {
                 return NSLog("Mentra debug: key needs one of \(PlayerAction.allCases.map(\.rawValue).joined(separator: "|"))")
             }
+            // Play, pause and skip go to whatever app holds Now Playing, so a scripted key never reaches the user's.
+            let reachesPlayer: Set<PlayerAction> = [.playPause, .nextTrack, .previousTrack]
+            guard !reachesPlayer.contains(action) || hub.nowPlaying.playback.track?.bundleID == "NowPlayingProbe" else {
+                return NSLog("Mentra debug: key \(action.rawValue) acts only while NowPlayingProbe holds Now Playing")
+            }
             if let model { action.perform(on: model) }
         case "queueview": model?.isShowingQueue = argument == "on"
         case "upnext":
