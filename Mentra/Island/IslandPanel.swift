@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A borderless, non-activating panel that floats above the menu bar on every Space.
-/// It never takes focus from the app you are using.
+/// It never activates Mentra, so the app you are using stays in front.
 final class IslandPanel: NSPanel {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

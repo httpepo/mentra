@@ -63,13 +63,16 @@ private struct WindowConfig: Equatable {
     var heightAdjust: Double
     var hideFromScreenCapture: Bool
     var hideInFullscreen: Bool
+    /// Whether the island takes keyboard focus while it shows the player.
+    var playerShortcuts: Bool
 
     @MainActor static var current: WindowConfig {
         WindowConfig(screens: Prefs.get(Prefs.screens),
                      widthAdjust: Prefs.get(Prefs.notchWidthAdjust),
                      heightAdjust: Prefs.get(Prefs.notchHeightAdjust),
                      hideFromScreenCapture: Prefs.get(Prefs.hideFromScreenCapture),
-                     hideInFullscreen: Prefs.get(Prefs.hideInFullscreen))
+                     hideInFullscreen: Prefs.get(Prefs.hideInFullscreen),
+                     playerShortcuts: Prefs.get(Prefs.playerShortcutsEnabled))
     }
 }
 
