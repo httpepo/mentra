@@ -84,7 +84,7 @@ struct NowPlayingPage: View {
                 TrackPanel(service: service, track: track, isShowingQueue: $isShowingQueue)
                     .transition(.opacity)
             } else {
-                IdlePanel()
+                IdlePanel(service: service)
                     .transition(.opacity)
             }
         }
@@ -94,6 +94,9 @@ struct NowPlayingPage: View {
 }
 
 private struct IdlePanel: View {
+    let service: NowPlayingService
+    @AppStorage(Prefs.defaultPlayer) private var defaultPlayer: ScriptablePlayer
+
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "music.note")
@@ -105,6 +108,17 @@ private struct IdlePanel: View {
             Text("Play something in Music, Spotify or a browser.")
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.4))
+            if defaultPlayer.isInstalled {
+                Button { service.openPlayerApp() } label: {
+                    Text("Open \(defaultPlayer.title)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.14), in: .capsule)
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -121,27 +135,31 @@ private struct TrackPanel: View {
         let tint = track.tint(matching: matchSongColor)
         let lyrics: SyncedLyrics? = if showLyrics, case .found(let lyrics)? = service.lyrics[track.key] { lyrics } else { nil }
         HStack(spacing: 18) {
-            ArtworkView(artwork: track.artwork, side: 112, cornerRadius: 16)
-                .overlay {
-                    if case .ready(let url) = service.animatedArtwork.motionArt(for: track) {
-                        MotionArtworkView(url: url, side: 112, cornerRadius: 16, isPlaying: service.playback.isPlaying)
-                            .id(url)
+            Button { service.openPlayerApp() } label: {
+                ArtworkView(artwork: track.artwork, side: 112, cornerRadius: 16)
+                    .overlay {
+                        if case .ready(let url) = service.animatedArtwork.motionArt(for: track) {
+                            MotionArtworkView(url: url, side: 112, cornerRadius: 16, isPlaying: service.playback.isPlaying)
+                                .id(url)
+                        }
                     }
-                }
-                .overlay {
-                    NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
-                                   side: 112, cornerRadius: 16, style: .sweep)
-                }
-                .overlay {
-                    if track.isMixing {
-                        MixRing(tint: tint, cornerRadius: 21)
-                            .padding(-5)
-                            .transition(.opacity)
+                    .overlay {
+                        NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
+                                       side: 112, cornerRadius: 16, style: .sweep)
                     }
-                }
-                .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
-                .id(track.artwork?.data)
-                .transition(.opacity)
+                    .overlay {
+                        if track.isMixing {
+                            MixRing(tint: tint, cornerRadius: 21)
+                                .padding(-5)
+                                .transition(.opacity)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
+            }
+            .buttonStyle(PressableStyle(pressedScale: 0.96))
+            .help("Open \(AppIcons.name(for: service.playerApp) ?? "the App")")
+            .id(track.artwork?.data)
+            .transition(.opacity)
 
             VStack(alignment: .leading, spacing: 0) {
                 if isShowingQueue {
@@ -396,12 +414,14 @@ private struct IslandButton: View {
 }
 
 struct PressableStyle: ButtonStyle {
+    /// How far the label shrinks while pressed.
+    var pressedScale: CGFloat = 0.86
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.35))
-            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
@@ -473,6 +493,7 @@ private struct AppBadge: View {
 @MainActor
 private enum AppIcons {
     private static var cache: [String: NSImage] = [:]
+    private static var names: [String: String] = [:]
 
     static func icon(for bundleID: String?) -> NSImage? {
         guard let bundleID else { return nil }
@@ -481,6 +502,15 @@ private enum AppIcons {
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         cache[bundleID] = icon
         return icon
+    }
+
+    /// The app's name as Finder shows it, such as "Music".
+    static func name(for bundleID: String) -> String? {
+        if let name = names[bundleID] { return name }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+        names[bundleID] = name
+        return name
     }
 }
 

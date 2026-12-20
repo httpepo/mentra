@@ -1,9 +1,22 @@
 import AppKit
 
-/// An app Mentra can drive through AppleScript, for what MediaRemote does not offer.
-enum ScriptablePlayer: String {
+/// An app Mentra can drive through AppleScript, for what MediaRemote does not offer. The user picks one of them as
+/// the default music app.
+enum ScriptablePlayer: String, PrefValue, CaseIterable, Identifiable {
     case music = "com.apple.Music"
     case spotify = "com.spotify.client"
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .music: "Music"
+        case .spotify: "Spotify"
+        }
+    }
+
+    var isInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue) != nil
+    }
 }
 
 enum RepeatMode: String {

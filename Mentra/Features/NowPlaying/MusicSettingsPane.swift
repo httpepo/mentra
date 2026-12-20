@@ -6,6 +6,7 @@ struct MusicSettingsPane: View {
     @AppStorage(Prefs.musicSource) private var source: MusicSource
     @AppStorage(Prefs.collapseOnPause) private var collapse: PauseCollapse
     @AppStorage(Prefs.musicLeftButton) private var leftButton: LeftButton
+    @AppStorage(Prefs.defaultPlayer) private var defaultPlayer: ScriptablePlayer
     @AppStorage(Prefs.matchSongColor) private var matchSongColor: Bool
     @AppStorage(Prefs.showLyrics) private var showLyrics: Bool
 
@@ -34,10 +35,13 @@ struct MusicSettingsPane: View {
                 Picker("Left Button", selection: $leftButton) {
                     ForEach(LeftButton.allCases) { Text($0.title).tag($0) }
                 }
+                Picker("Default Music App", selection: $defaultPlayer) {
+                    ForEach(ScriptablePlayer.allCases) { Text($0.title).tag($0) }
+                }
             } header: {
                 Text("Controls")
             } footer: {
-                Text("Shuffle and Repeat work with Music and Spotify. Favorite works with Music only.")
+                Text("Shuffle and Repeat work with Music and Spotify. Favorite works with Music only. Clicking the artwork opens the app that's playing. The default music app opens from Nothing Playing, or when Mentra can't tell which app is playing.")
             }
 
             PlayerShortcutsSettingsSection()

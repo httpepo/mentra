@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// Follows the system Now Playing state through MentraBridge and controls the app that plays.
@@ -51,6 +51,12 @@ final class NowPlayingService {
         playback.track?.bundleID.flatMap(ScriptablePlayer.init(rawValue:))
     }
 
+    /// The bundle ID of the app that plays the shown song, or of the default music app when no song shows or its app
+    /// is unknown.
+    var playerApp: String {
+        playback.track?.bundleID ?? Prefs.get(Prefs.defaultPlayer).rawValue
+    }
+
     func start() {
         guard bridge == nil else { return }
         outputs.start()
@@ -74,6 +80,14 @@ final class NowPlayingService {
     func togglePlayPause() { perform(.togglePlayPause) }
     func nextTrack() { perform(.nextTrack) }
     func previousTrack() { perform(.previousTrack) }
+
+    /// Brings `playerApp` to the front, launching it if it is not running.
+    func openPlayerApp() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: playerApp) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    }
 
     /// Moves the song to `position` and shows it there at once, before the app reports back.
     func seek(to position: TimeInterval) {
