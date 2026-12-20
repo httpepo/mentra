@@ -68,8 +68,6 @@ final class IslandWindowController {
         })
         add(NSEvent.addLocalMonitorForEvents(matching: moves.union(.leftMouseUp)) { [weak self] event in
             MainActor.assumeIsolated {
-                // A drag that began on the island, such as a song carried through the queue, keeps the island as
-                // it is until the button comes up, however far past its edge the pointer strays.
                 guard let self, !(event.type == .leftMouseDragged && event.window === self.panel) else { return }
                 self.pointerMoved()
             }

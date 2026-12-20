@@ -61,7 +61,7 @@ final class HUDService {
 
     // MARK: Volume
 
-    /// Moves the volume one step and shows it, as a volume key does. The player's keyboard shortcuts use it.
+    /// Moves the volume one step and shows it, as a volume key does.
     func stepVolume(_ direction: StepDirection) {
         changeVolume(direction == .up ? .up : .down, fine: false)
     }

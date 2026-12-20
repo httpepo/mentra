@@ -134,7 +134,6 @@ final class NowPlayingService {
         }
     }
 
-    /// Sets a mode of the playing app, as the left button's menu asks.
     func setShuffle(_ isOn: Bool) { changeModes { await PlayerScripting.setShuffle(isOn, of: $0) } }
     func setRepeat(_ mode: RepeatMode) { changeModes { await PlayerScripting.setRepeat(mode, of: $0) } }
     func setFavorite(_ isOn: Bool) { changeModes { await PlayerScripting.setFavorite(isOn, of: $0) } }
@@ -264,8 +263,6 @@ final class NowPlayingService {
         let preview = UpNextPreview(song: next, after: track, handover: schedule.end)
         upNextPost = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(schedule.start.timeIntervalSinceNow, 0)))
-            // A wake-up after the handover, as when the Mac slept meanwhile, would post a preview that leaves at
-            // once and still count as the song's one preview.
             guard let self, !Task.isCancelled, schedule.end.timeIntervalSinceNow >= UpNextPreview.shortest else { return }
             previewedSong = track.key
             overlays.post(.upNext(preview))

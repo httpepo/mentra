@@ -46,7 +46,6 @@ enum PlayerAction: String, CaseIterable, Identifiable {
         return previous
     }
 
-    /// What the action does. The island's key monitor and the `key` debug command both run it.
     @MainActor
     func perform(on island: IslandModel) {
         switch self {
@@ -56,7 +55,6 @@ enum PlayerAction: String, CaseIterable, Identifiable {
         case .volumeUp: island.hub.hud.stepVolume(.up)
         case .volumeDown: island.hub.hud.stepVolume(.down)
         case .close:
-            // From the queue, the first press goes back to the song, as the queue button does.
             if island.isShowingQueue { island.isShowingQueue = false } else { island.collapse() }
         }
     }

@@ -22,7 +22,6 @@ struct Track: Equatable {
     var quality: AudioQuality?
     /// Nil when the app reports no mix into the next song.
     var transition: SongTransition?
-    /// True while the app mixes this song into the next one.
     var isInTransition: Bool
 
     var key: SongKey {

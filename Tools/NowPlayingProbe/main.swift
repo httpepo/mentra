@@ -27,7 +27,6 @@ let artwork = arguments.contains("--artwork") ? MPMediaItemArtwork(boundsSize: C
   }
 } : nil
 
-/// One song of the fake queue.
 struct QueuedSong {
   let id: String
   let title: String
@@ -66,7 +65,6 @@ func publish() {
   if usesQueueDataSource { invalidateQueue() }
 }
 
-/// The current song's position now.
 func currentElapsed() -> Double {
   isPlaying ? elapsed + Date().timeIntervalSince(elapsedAt) : elapsed
 }
@@ -127,8 +125,8 @@ final class QueueDataSource: NSObject {
     item.setValue(Float(isPlaying ? 1 : 0), forKey: "playbackRate")
     if let format, let formatClass = NSClassFromString("MPNowPlayingInfoAudioFormat") as? NSObject.Type {
       let (codec, sampleRate, bitDepth, spatial): (UInt32, Double, Int, Bool) = switch format {
-        case "atmos": (0x6563_2D33, 48_000, 0, true)  // "ec-3"
-        case "hires": (0x616C_6163, 96_000, 24, false) // "alac"
+        case "atmos": (0x6563_2D33, 48_000, 0, true)
+        case "hires": (0x616C_6163, 96_000, 24, false)
         default: (0x616C_6163, 44_100, 16, false)
       }
       let audioFormat = formatClass.init()

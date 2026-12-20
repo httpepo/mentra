@@ -57,7 +57,6 @@ struct ScrobbleTracker {
         var events: [ScrobbleEvent] = []
         if let scrobble = play?.listen(until: uptime) { events.append(scrobble) }
         guard let track = playback.track, let song = ScrobbleTrack(track) else {
-            // Nothing Last.fm takes is playing. The song keeps its play, so it continues if it comes back.
             play?.rate = 0
             return events
         }
@@ -72,7 +71,6 @@ struct ScrobbleTracker {
             play.progress = .listening(startedAt: date.addingTimeInterval(-position / rate), listened: 0)
             events.append(.nowPlaying(song))
         }
-        // A length the app reported only now can make the song due at once.
         if let scrobble = play.listen(until: uptime) { events.append(scrobble) }
         self.play = play
         return events

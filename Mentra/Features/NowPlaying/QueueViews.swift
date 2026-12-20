@@ -138,7 +138,6 @@ private struct QueueList: View {
         .help(hint)
         .animation(.snappy(duration: 0.25), value: upNext.items.map(\.id))
         .onChange(of: carried?.landing) { before, now in
-            // A tick for each place a carried row passes, as the island gives for a page flip.
             if before != nil, now != nil, Prefs.get(Prefs.haptics) {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
@@ -256,8 +255,7 @@ private struct QueueList: View {
         if let command = upNext.move(carried.id, to: carried.landing) { perform(command) }
     }
 
-    /// Scrolls toward the edge of the viewport that the pointer holds a carried row against: 60 points a second
-    /// from half a row before the edge, rising to 300 points a second 40 points further on.
+    /// Scrolls toward the edge of the viewport that the pointer holds a carried row against.
     private func scrollTowardHeldEdge(_ layout: QueueLayout, for seconds: TimeInterval) {
         guard isPressing, let pointer = press?.carriedTo else { return }
         let reach = QueueLayout.rowHeight / 2
@@ -353,7 +351,6 @@ private struct QueueRow: View {
                     .font(.system(size: 12, weight: .semibold))
                     .layoutPriority(1)
                 if !item.artist.isEmpty {
-                    // A long title leaves the artist room for a few letters, not for a sliver of one.
                     Text(item.artist)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.5))

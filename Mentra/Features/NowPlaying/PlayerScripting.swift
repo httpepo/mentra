@@ -136,7 +136,6 @@ enum PlayerScripting {
         case .nextTrack: await run(player, "next track")
         case .previousTrack: await run(player, "previous track")
         case .playItemInPlaybackQueue, .removeFromPlaybackQueue, .reorderPlaybackQueue:
-            // Neither app's AppleScript reaches its queue.
             return
         }
     }

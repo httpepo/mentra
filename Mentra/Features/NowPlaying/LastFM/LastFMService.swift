@@ -148,7 +148,6 @@ final class LastFMService {
                     case .waiting: lastFailure = nil
                     }
                 } catch LastFMFailure.temporary(let reason) {
-                    // Offline for a moment, or Last.fm busy: the next poll asks again.
                     lastFailure = reason
                 }
             }
@@ -157,14 +156,12 @@ final class LastFMService {
             lastFMLog.error("Connecting failed: \(failure.message, privacy: .public)")
             return .failed(failure.message)
         } catch {
-            // Cancelled, and the caller drops the outcome.
             return .notConnected
         }
     }
 
     private func becomeConnected(_ account: LastFMAccount) {
         connection = .connected(account)
-        // A new tracker takes the song playing now as just started: announced at once, counted from now.
         tracker = ScrobbleTracker()
         feed()
         flush()

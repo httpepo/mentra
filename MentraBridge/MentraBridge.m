@@ -339,7 +339,7 @@ static NSString *jsonLine(NSDictionary *info, BOOL playing, int pid, NSString *b
 
 #pragma mark Fetching
 
-/// Reads everything a line needs with six MediaRemote calls and hands back the line on the main queue.
+/// Reads everything a line needs and hands back the line on the main queue.
 static void readNowPlaying(void (^completion)(NSString *line, BOOL hasTitle)) {
     static MRGetInfoFunction getInfo;
     static MRGetIsPlayingFunction getIsPlaying;
@@ -390,8 +390,6 @@ static void readNowPlaying(void (^completion)(NSString *line, BOOL hasTitle)) {
         }
         dispatch_group_leave(group);
     });
-    // The queue is read only from an app that accepts queue commands, so an app without a queue, which might never
-    // answer, cannot hold every line back until the two-second cutoff.
     dispatch_group_enter(group);
     readQueueAbilities(^(NSArray<NSString *> *abilities) {
         queueAbilities = abilities;
