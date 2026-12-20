@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MusicSettingsPane: View {
     let service: NowPlayingService
+    let lastFM: LastFMService
     @AppStorage(Prefs.musicSource) private var source: MusicSource
     @AppStorage(Prefs.collapseOnPause) private var collapse: PauseCollapse
     @AppStorage(Prefs.musicLeftButton) private var leftButton: LeftButton
@@ -49,6 +50,7 @@ struct MusicSettingsPane: View {
             }
 
             AnimatedArtworkSection(artwork: service.animatedArtwork)
+            LastFMSettingsSection(service: lastFM)
         }
         .formStyle(.grouped)
     }
