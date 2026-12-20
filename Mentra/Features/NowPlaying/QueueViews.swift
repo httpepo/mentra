@@ -23,6 +23,17 @@ struct QueuePanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
                     .multilineTextAlignment(.center)
+                if track.bundleID == ScriptablePlayer.spotify.rawValue, upNext == nil {
+                    Button { SettingsWindowController.shared.show(pane: .music) } label: {
+                        Text("Open Settings")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(.white.opacity(0.14), in: .capsule)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, 6)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -242,8 +253,7 @@ private struct QueueList: View {
     private func drop(_ press: Press, in layout: QueueLayout) {
         guard let carried = carried(by: press, in: layout),
               carried.landing != upNext.items.firstIndex(where: { $0.id == carried.id }) else { return }
-        let songs = arrangement(carried)
-        perform(.move(carried.id, after: carried.landing == 0 ? nil : songs[carried.landing - 1].id))
+        if let command = upNext.move(carried.id, to: carried.landing) { perform(command) }
     }
 
     /// Scrolls toward the edge of the viewport that the pointer holds a carried row against: 60 points a second

@@ -55,7 +55,9 @@ enum PlayerAction: String, CaseIterable, Identifiable {
         case .previousTrack: island.hub.nowPlaying.previousTrack()
         case .volumeUp: island.hub.hud.stepVolume(.up)
         case .volumeDown: island.hub.hud.stepVolume(.down)
-        case .close: island.collapse()
+        case .close:
+            // From the queue, the first press goes back to the song, as the queue button does.
+            if island.isShowingQueue { island.isShowingQueue = false } else { island.collapse() }
         }
     }
 }

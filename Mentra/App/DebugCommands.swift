@@ -137,9 +137,9 @@ final class DebugCommands {
         case "remove" where fields.count == 2:
             if let song = song(at: fields[1]) { return hub.nowPlaying.perform(.remove(song.id)) }
         case "move" where fields.count == 3:
-            if let song = song(at: fields[1]), let position = Int(fields[2]), items.indices.contains(position - 1) {
-                let others = items.filter { $0.id != song.id }
-                return hub.nowPlaying.perform(.move(song.id, after: position == 1 ? nil : others[position - 2].id))
+            if let song = song(at: fields[1]), let position = Int(fields[2]),
+               let command = hub.nowPlaying.upNext?.move(song.id, to: position - 1) {
+                return hub.nowPlaying.perform(command)
             }
         default:
             break

@@ -120,6 +120,7 @@ private struct TrackPanel: View {
                 if isShowingQueue {
                     QueuePanel(upNext: service.upNext, track: track, tint: tint) { service.perform($0) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .onAppear { service.refreshQueue() }
                         .transition(.blurReplace)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -321,7 +322,7 @@ private struct IslandButton: View {
     }
 }
 
-private struct PressableStyle: ButtonStyle {
+struct PressableStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {

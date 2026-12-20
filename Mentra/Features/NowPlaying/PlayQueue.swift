@@ -51,6 +51,15 @@ struct UpNext: Equatable {
     var items: [QueueItem]
     var abilities: QueueAbilities
 
+    /// The command that puts the song at `index` in Up Next, counted from 0 in the order after the move. Nil when
+    /// the song is missing or `index` is past the end. A drag in the queue and the `queue move` debug command both
+    /// use it, so they send the same command.
+    func move(_ id: QueueItemID, to index: Int) -> QueueCommand? {
+        let others = items.filter { $0.id != id }
+        guard others.count < items.count, (0...others.count).contains(index) else { return nil }
+        return .move(id, after: index == 0 ? nil : others[index - 1].id)
+    }
+
     /// The queue after `command`, applied locally so the island shows it before the app reports back.
     /// A command that names a song missing from the queue changes nothing.
     func applying(_ command: QueueCommand) -> UpNext {
