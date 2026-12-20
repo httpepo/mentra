@@ -91,6 +91,15 @@ enum PlayerScripting {
         }
     }
 
+    /// Plays the song `count` places down the queue by skipping to it, a moment between skips so the app takes each
+    /// one. Spotify's AppleScript cannot address its queue, so this is how a queued Spotify song plays.
+    static func skipForward(_ count: Int, on player: ScriptablePlayer) async {
+        for skip in 0..<count {
+            if skip > 0 { try? await Task.sleep(for: .milliseconds(300)) }
+            await run(player, "next track")
+        }
+    }
+
     static func seek(to position: TimeInterval, on player: ScriptablePlayer) async {
         await run(player, "set player position to \(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), position))")
     }

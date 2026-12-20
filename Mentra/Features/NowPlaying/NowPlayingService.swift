@@ -16,10 +16,11 @@ final class NowPlayingService {
     private(set) var upNext: UpNext?
     let outputs = AudioOutputs()
     let animatedArtwork = AnimatedArtwork()
+    let spotify = SpotifyConnection()
 
-    /// Spotify's queue, which the Spotify connection reads from the Web API and sets here, or nil while it cannot.
-    /// Spotify publishes no queue to MediaRemote, so for a Spotify song this replaces the bridge's queue.
-    @ObservationIgnored var spotifyQueue: UpNext? {
+    /// Spotify's queue as the Spotify connection last read it, nil while no account is connected. Spotify publishes
+    /// no queue to MediaRemote, so for a Spotify song this replaces the bridge's queue.
+    @ObservationIgnored private var spotifyQueue: UpNext? {
         didSet { update() }
     }
 
@@ -28,6 +29,7 @@ final class NowPlayingService {
     @ObservationIgnored private var settings = MusicSettings.current
     @ObservationIgnored private var bridge: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
+    @ObservationIgnored private var spotifyRead: Task<Void, Never>?
     @ObservationIgnored private var lyricsInFlight: Set<SongKey> = []
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
 
@@ -49,6 +51,7 @@ final class NowPlayingService {
     func start() {
         guard bridge == nil else { return }
         outputs.start()
+        spotify.onConnectionChange = { [weak self] in self?.refreshQueue() }
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
                                                                   object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.preferencesChanged() }
@@ -88,10 +91,17 @@ final class NowPlayingService {
             guard MediaRemote.send(command, current: playback.track?.itemID) else { return }
             latest = latest.applying(command)
         case .spotify:
-            // Commands for Spotify's queue go through its Web API, which the Spotify connection adds here.
-            return
+            guard case .play(let id) = command, let position = shown.upNext.items.firstIndex(where: { $0.id == id }) else { return }
+            spotifyQueue = shown.upNext.applying(command)
+            Task { await PlayerScripting.skipForward(position + 1, on: .spotify) }
         }
         update()
+    }
+
+    /// Reads Spotify's queue again while a Spotify song shows. The queue view calls this when it appears, since
+    /// Spotify reports no queue change on its own. Music's queue comes with every bridge report.
+    func refreshQueue() {
+        readSpotifyQueue(after: .zero)
     }
 
     func performLeftButton(_ button: LeftButton) {
@@ -166,6 +176,24 @@ final class NowPlayingService {
         if songChanged {
             lookUpLyrics()
             animatedArtwork.follow(playback.track, enabled: settings.animatedArtwork)
+            readSpotifyQueue(after: .seconds(1))
+        }
+    }
+
+    /// Reads Spotify's queue for the shown Spotify song after `delay`, replacing a read that has not finished. The
+    /// delay after a song change lets a run of skips end before Spotify is asked. The covers follow the queue.
+    private func readSpotifyQueue(after delay: Duration) {
+        spotifyRead?.cancel()
+        guard scriptablePlayer == .spotify, let title = playback.track?.title else { return }
+        spotifyRead = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            let queue = await spotify.queue(playing: title)
+            guard !Task.isCancelled else { return }
+            spotifyQueue = queue
+            guard let queue else { return }
+            let covered = await spotify.addingCovers(to: queue)
+            if !Task.isCancelled, spotifyQueue == queue { spotifyQueue = covered }
         }
     }
 
