@@ -43,6 +43,9 @@ if publishesQueue {
 }
 let format = arguments.firstIndex(of: "--format").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
 let inTransition = arguments.contains("--transition")
+/// With a queue data source, MediaRemote reads the current song from its queue item, not from `nowPlayingInfo`, so the
+/// item carries the position and rate too. It carries no artwork, so --artwork shows only without a queue.
+let usesQueueDataSource = publishesQueue || format != nil || inTransition
 
 var isPlaying = true
 var elapsed = arguments.firstIndex(of: "--elapsed").flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil } ?? 12
@@ -60,6 +63,12 @@ func publish() {
   info[MPMediaItemPropertyArtwork] = artwork
   center.nowPlayingInfo = info
   center.playbackState = isPlaying ? .playing : .paused
+  if usesQueueDataSource { invalidateQueue() }
+}
+
+/// The current song's position now.
+func currentElapsed() -> Double {
+  isPlaying ? elapsed + Date().timeIntervalSince(elapsedAt) : elapsed
 }
 
 func setPlaying(_ playing: Bool) {
@@ -114,6 +123,8 @@ final class QueueDataSource: NSObject {
     item.setValue(song.artist, forKey: "trackArtistName")
     item.setValue(song.duration, forKey: "duration")
     guard song.id == songs[0].id else { return item }
+    item.setValue(currentElapsed(), forKey: "elapsedTime")
+    item.setValue(Float(isPlaying ? 1 : 0), forKey: "playbackRate")
     if let format, let formatClass = NSClassFromString("MPNowPlayingInfoAudioFormat") as? NSObject.Type {
       let (codec, sampleRate, bitDepth, spatial): (UInt32, Double, Int, Bool) = switch format {
         case "atmos": (0x6563_2D33, 48_000, 0, true)  // "ec-3"
@@ -161,7 +172,7 @@ func handleQueueCommand(_ property: String, _ name: String, _ apply: @escaping (
 }
 
 let dataSource = QueueDataSource()
-if publishesQueue || format != nil || inTransition {
+if usesQueueDataSource {
   center.setValue(dataSource, forKey: "playbackQueueDataSource")
   handleQueueCommand("playItemInQueueCommand", "playItemInQueue") { event in
     guard let id = field("contentItemID", of: event), let index = songs.firstIndex(where: { $0.id == id }) else { return }
