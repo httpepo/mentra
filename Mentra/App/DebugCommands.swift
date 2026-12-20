@@ -9,7 +9,9 @@ import SwiftUI
 ///     snapshot /path/out.png     render the first island as it is now
 ///     post volume|brightness|power|airPods|focus
 ///     expand | collapse | hover on|off | page nowPlaying|weather|agent|shelf | dismiss
-///     state /path/log.txt         append the first island's state
+///     state /path/log.txt         append the first island's state and the music player's
+///     queue play|remove N | queue move N M   act on the Nth song in Up Next (1-based) as a click would;
+///                                 move puts it at position M
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
 ///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
@@ -76,8 +78,9 @@ final class DebugCommands {
             let fields = argument.split(separator: "|", maxSplits: 1).map(String.init)
             guard fields.count == 2 else { return NSLog("Mentra debug: fetch needs FILE|PATH") }
             hub.nowPlaying.animatedArtwork.debugFetch(fields[1], writingTo: URL(fileURLWithPath: fields[0]))
+        case "queue": queueCommand(argument)
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count)\n" } ?? "no island\n"
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)
@@ -88,6 +91,44 @@ final class DebugCommands {
             }
         default: NSLog("Mentra debug: unknown command \(command)")
         }
+    }
+
+    /// The music player's fields of the `state` line.
+    private var musicState: String {
+        let nowPlaying = hub.nowPlaying
+        let track = nowPlaying.playback.track
+        let abilities = nowPlaying.upNext.map { upNext in
+            QueueAbilities.names.filter { upNext.abilities.contains($0.ability) }.map(\.name)
+        } ?? []
+        let transition = track?.transition.map { String(format: "%.1f-%.1f/%d", $0.start, $0.end, $0.style) } ?? "none"
+        return "track=\"\(track?.title ?? "")\" queue=\(nowPlaying.upNext?.items.count ?? 0) "
+            + "abilities=\(abilities.isEmpty ? "none" : abilities.joined(separator: ",")) "
+            + "quality=\(track?.quality?.title ?? "none") transition=\(transition) "
+            + "inTransition=\(track?.isInTransition ?? false) keyFocus=false"
+    }
+
+    /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1.
+    private func queueCommand(_ argument: String) {
+        let fields = argument.split(separator: " ").map(String.init)
+        let items = hub.nowPlaying.upNext?.items ?? []
+        func song(at field: String) -> QueueItem? {
+            guard let position = Int(field), items.indices.contains(position - 1) else { return nil }
+            return items[position - 1]
+        }
+        switch fields.first {
+        case "play" where fields.count == 2:
+            if let song = song(at: fields[1]) { return hub.nowPlaying.perform(.play(song.id)) }
+        case "remove" where fields.count == 2:
+            if let song = song(at: fields[1]) { return hub.nowPlaying.perform(.remove(song.id)) }
+        case "move" where fields.count == 3:
+            if let song = song(at: fields[1]), let position = Int(fields[2]), items.indices.contains(position - 1) {
+                let others = items.filter { $0.id != song.id }
+                return hub.nowPlaying.perform(.move(song.id, after: position == 1 ? nil : others[position - 2].id))
+            }
+        default:
+            break
+        }
+        NSLog("Mentra debug: queue needs play|remove N or move N M, with positions among \(items.count) songs in Up Next")
     }
 
     /// One sample Claude Code session: `working`, `needsYou`, `done` or `end`.
