@@ -127,11 +127,18 @@ private struct TrackPanel: View {
                         Text(track.title)
                             .font(.system(size: 15, weight: .semibold))
                             .lineLimit(1)
-                        Text(track.artist)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .lineLimit(1)
-                            .padding(.top, 1)
+                        HStack(spacing: 6) {
+                            Text(track.artist)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            if let quality = track.quality {
+                                TrackBadge(title: quality.title)
+                                    .help(quality.detail ?? "")
+                            }
+                        }
+                        .padding(.top, 1)
                         Spacer(minLength: 4)
                         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
                             let position = service.playback.position(at: context.date)
@@ -155,6 +162,29 @@ private struct TrackPanel: View {
         .animation(.smooth(duration: 0.3), value: lyrics == nil)
         .animation(.smooth(duration: 0.28), value: isShowingQueue)
         .task(id: track.key) { await service.refreshModes() }
+    }
+}
+
+/// A small capsule at the end of the artist line, such as the song's audio quality.
+private struct TrackBadge: View {
+    var symbol: String?
+    let title: String
+    var tint: Color = .white
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 8, weight: .bold))
+            }
+            Text(title)
+                .font(.system(size: 9, weight: .semibold))
+        }
+        .foregroundStyle(tint.opacity(0.85))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2.5)
+        .background(tint.opacity(0.16), in: .capsule)
+        .fixedSize()
     }
 }
 
