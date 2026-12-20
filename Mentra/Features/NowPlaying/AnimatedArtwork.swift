@@ -147,14 +147,14 @@ final class AnimatedArtwork {
 
     func saveToken(_ token: DeveloperToken) {
         Task {
-            await Task.detached { TokenKeychain.save(token.raw) }.value
+            await Task.detached { tokenKeychain.save(token.raw) }.value
             restart()
         }
     }
 
     func removeToken() {
         Task {
-            await Task.detached { TokenKeychain.delete() }.value
+            await Task.detached { tokenKeychain.delete() }.value
             restart()
         }
     }
@@ -218,7 +218,7 @@ final class AnimatedArtwork {
     /// check. MusicKit sends nothing when it cannot get a developer token. This runs off the main actor, because
     /// reading the Keychain can wait on a system prompt.
     nonisolated private static func findAccess(session: URLSession, permission: AppleMusicPermission) async -> AccessCheck {
-        let token = TokenKeychain.read().flatMap(DeveloperToken.init)
+        let token = tokenKeychain.read().flatMap(DeveloperToken.init)
         var musicKitError = "Apple Music is not allowed for Mentra."
         if permission == .allowed {
             do {
@@ -327,42 +327,9 @@ extension AnimatedArtwork {
 }
 #endif
 
-/// The developer token in the login keychain. A locally signed Mentra cannot use the data protection keychain,
-/// which needs a team, so the token lives in the file-based keychain, readable by Mentra.
-private enum TokenKeychain {
-    private static var item: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword,
-         kSecAttrService: "\(Bundle.main.bundleIdentifier ?? "app.mentra.Mentra").apple-music",
-         kSecAttrAccount: "developer-token"]
-    }
-
-    static func read() -> String? {
-        var query = item
-        query[kSecReturnData] = true
-        query[kSecMatchLimit] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: reading the developer token failed: \(status)") }
-        return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
-    }
-
-    static func save(_ token: String) {
-        let data = Data(token.utf8)
-        var status = SecItemUpdate(item as CFDictionary, [kSecValueData: data] as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = item
-            add[kSecValueData] = data
-            add[kSecAttrLabel] = "Mentra Apple Music developer token"
-            status = SecItemAdd(add as CFDictionary, nil)
-        }
-        if status != errSecSuccess { NSLog("Mentra: saving the developer token failed: \(status)") }
-    }
-
-    static func delete() {
-        let status = SecItemDelete(item as CFDictionary)
-        if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: removing the developer token failed: \(status)") }
-    }
-}
+/// The developer token in the login keychain.
+private let tokenKeychain = KeychainItem(service: "apple-music", account: "developer-token",
+                                         label: "Mentra Apple Music developer token")
 
 private extension AppleMusicAccess {
     /// The access without the token itself, for the log.
