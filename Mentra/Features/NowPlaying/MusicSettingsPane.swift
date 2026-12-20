@@ -41,7 +41,7 @@ struct MusicSettingsPane: View {
             } header: {
                 Text("Controls")
             } footer: {
-                Text("Shuffle and Repeat work with Music and Spotify. Favorite works with Music only. Clicking the artwork opens the app that's playing. The default music app opens from Nothing Playing, or when Mentra can't tell which app is playing.")
+                Text("Shuffle and Repeat work with Music and Spotify. Favorite works with Music only. Right-click the left button for every option. Clicking the artwork opens the app that's playing. The default music app opens from Nothing Playing, or when Mentra can't tell which app is playing.")
             }
 
             PlayerShortcutsSettingsSection()

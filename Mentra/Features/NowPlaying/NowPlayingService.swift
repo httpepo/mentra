@@ -122,22 +122,34 @@ final class NowPlayingService {
     }
 
     func performLeftButton(_ button: LeftButton) {
-        guard let player = scriptablePlayer else { return }
-        Task {
+        changeModes { player in
             switch button {
             case .heart: await PlayerScripting.toggleFavorite(of: player)
             case .shuffle: await PlayerScripting.toggleShuffle(of: player)
             case .repeatMode: await PlayerScripting.cycleRepeat(of: player)
             case .hidden: return
             }
-            await refreshModes()
         }
     }
+
+    /// Sets a mode of the playing app, as the left button's menu asks.
+    func setShuffle(_ isOn: Bool) { changeModes { await PlayerScripting.setShuffle(isOn, of: $0) } }
+    func setRepeat(_ mode: RepeatMode) { changeModes { await PlayerScripting.setRepeat(mode, of: $0) } }
+    func setFavorite(_ isOn: Bool) { changeModes { await PlayerScripting.setFavorite(isOn, of: $0) } }
 
     func refreshModes() async {
         guard Prefs.get(Prefs.musicLeftButton) != .hidden, let player = scriptablePlayer else { return }
         let modes = await PlayerScripting.modes(of: player)
         if modes != self.modes { self.modes = modes }
+    }
+
+    /// Runs `change` on the playing app when Mentra can script it, then reads the app's modes again.
+    private func changeModes(_ change: @escaping (ScriptablePlayer) async -> Void) {
+        guard let player = scriptablePlayer else { return }
+        Task {
+            await change(player)
+            await refreshModes()
+        }
     }
 
     /// Commands go to the Now Playing app. Under the Spotify or Music source another app can hold Now Playing

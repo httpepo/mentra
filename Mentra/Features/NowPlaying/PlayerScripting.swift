@@ -17,10 +17,27 @@ enum ScriptablePlayer: String, PrefValue, CaseIterable, Identifiable {
     var isInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue) != nil
     }
+
+    /// Spotify only turns repeat on and off, which Mentra reads as off and all.
+    var repeatModes: [RepeatMode] {
+        switch self {
+        case .music: [.off, .all, .one]
+        case .spotify: [.off, .all]
+        }
+    }
 }
 
 enum RepeatMode: String {
     case off, all, one
+
+    /// The mode's name for `player`, whose repeat may be only on or off.
+    func title(in player: ScriptablePlayer) -> String {
+        switch self {
+        case .off: "Off"
+        case .all: player == .spotify ? "On" : "All"
+        case .one: "One"
+        }
+    }
 }
 
 struct PlayerModes: Equatable {
@@ -91,6 +108,26 @@ enum PlayerScripting {
     static func toggleFavorite(of player: ScriptablePlayer) async {
         guard player == .music else { return }
         await run(player, "set favorited of current track to not (favorited of current track)")
+    }
+
+    static func setShuffle(_ isOn: Bool, of player: ScriptablePlayer) async {
+        switch player {
+        case .music: await run(player, "set shuffle enabled to \(isOn)")
+        case .spotify: await run(player, "set shuffling to \(isOn)")
+        }
+    }
+
+    /// Spotify has no repeat one, so `.one` turns its repeat on, as `.all` does.
+    static func setRepeat(_ mode: RepeatMode, of player: ScriptablePlayer) async {
+        switch player {
+        case .music: await run(player, "set song repeat to \(mode.rawValue)")
+        case .spotify: await run(player, "set repeating to \(mode != .off)")
+        }
+    }
+
+    static func setFavorite(_ isOn: Bool, of player: ScriptablePlayer) async {
+        guard player == .music else { return }
+        await run(player, "set favorited of current track to \(isOn)")
     }
 
     static func perform(_ command: MediaRemote.Command, on player: ScriptablePlayer) async {

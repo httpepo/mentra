@@ -314,6 +314,7 @@ private struct ControlsRow: View {
     var body: some View {
         HStack(spacing: 0) {
             ModeButton(kind: leftButton, modes: currentModes) { service.performLeftButton(leftButton) }
+                .contextMenu { leftButtonMenu }
                 .frame(width: Self.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 24) {
@@ -350,6 +351,25 @@ private struct ControlsRow: View {
     private var currentModes: PlayerModes? {
         guard let modes = service.modes, modes.player == service.scriptablePlayer else { return nil }
         return modes
+    }
+
+    /// Every mode the playing app has, then the choice of button. With an app Mentra cannot ask, only the choice.
+    @ViewBuilder private var leftButtonMenu: some View {
+        if let modes = currentModes {
+            Toggle("Shuffle", isOn: Binding(get: { modes.shuffle }, set: { service.setShuffle($0) }))
+            ForEach(modes.player.repeatModes, id: \.self) { mode in
+                Toggle("Repeat \(mode.title(in: modes.player))",
+                       isOn: Binding(get: { modes.repeatMode == mode }, set: { if $0 { service.setRepeat(mode) } }))
+            }
+            if let favorited = modes.favorited {
+                Toggle("Favorite", isOn: Binding(get: { favorited }, set: { service.setFavorite($0) }))
+            }
+            Divider()
+        }
+        Picker("Left Button", selection: $leftButton) {
+            ForEach(LeftButton.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
     }
 }
 
