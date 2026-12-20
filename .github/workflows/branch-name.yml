@@ -1,5 +1,5 @@
-# Fails a pull request whose branch still has the random name of its Claude Code worktree.
-# Runs the same command as the pre-push hook in .githooks.
+# Fails a pull request whose branch is not <type>/<what-it-changes>, with the type feat, fix, chore or epic.
+# Tests the check on past branch names first, then runs the same command as the pre-push hook in .githooks.
 name: Branch name
 
 on:
@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test the branch name check
+        run: Tools/test-check-branch-name.sh
       - name: Check the branch name
         # The branch name comes from the pull request's author, so it reaches the script through env, never inline.
         env:
