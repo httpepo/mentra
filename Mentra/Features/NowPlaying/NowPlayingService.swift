@@ -11,8 +11,17 @@ final class NowPlayingService {
     private(set) var lyrics: [SongKey: LyricsLookup] = [:]
     /// Shuffle, repeat and favorite of the playing app, read while the expanded island shows it.
     private(set) var modes: PlayerModes?
+    /// The songs after the one shown. Music reports them through the bridge; Spotify through its Web API when
+    /// connected. Nil when the shown song's app has no queue Mentra can read.
+    private(set) var upNext: UpNext?
     let outputs = AudioOutputs()
     let animatedArtwork = AnimatedArtwork()
+
+    /// Spotify's queue, which the Spotify connection reads from the Web API and sets here, or nil while it cannot.
+    /// Spotify publishes no queue to MediaRemote, so for a Spotify song this replaces the bridge's queue.
+    @ObservationIgnored var spotifyQueue: UpNext? {
+        didSet { update() }
+    }
 
     /// The bridge's latest report, before the Source preference filters it.
     @ObservationIgnored private var latest: Report = .nothing
@@ -28,6 +37,13 @@ final class NowPlayingService {
     /// The playing app when Mentra can script it.
     var scriptablePlayer: ScriptablePlayer? {
         playback.track?.bundleID.flatMap(ScriptablePlayer.init(rawValue:))
+    }
+
+    /// The moment the shown song hands over to the next one: the transition start when the app mixes, else the
+    /// duration.
+    var handoverTime: TimeInterval? {
+        guard let track = playback.track else { return nil }
+        return track.transition?.start ?? track.duration
     }
 
     func start() {
@@ -64,6 +80,20 @@ final class NowPlayingService {
         }
     }
 
+    /// Plays, removes or moves a queued song. Shows the result at once (`UpNext.applying`) and sends it to the app.
+    func perform(_ command: QueueCommand) {
+        guard let shown = shownQueue, shown.upNext.abilities.contains(command.ability) else { return }
+        switch shown.source {
+        case .nowPlayingApp:
+            guard MediaRemote.send(command, current: playback.track?.itemID) else { return }
+            latest = latest.applying(command)
+        case .spotify:
+            // Commands for Spotify's queue go through its Web API, which the Spotify connection adds here.
+            return
+        }
+        update()
+    }
+
     func performLeftButton(_ button: LeftButton) {
         guard let player = scriptablePlayer else { return }
         Task {
@@ -98,10 +128,27 @@ final class NowPlayingService {
         return ScriptablePlayer(rawValue: shown)
     }
 
+    /// Who reported a queue, and so who takes its commands.
+    private enum QueueSource {
+        /// The Now Playing app, through the bridge and MediaRemote.
+        case nowPlayingApp
+        /// Spotify's Web API, through `spotifyQueue`.
+        case spotify
+    }
+
+    /// The queue of the song the island shows. The bridge's queue belongs to the latest report, so it counts only
+    /// while that report's song is the one shown.
+    private var shownQueue: (upNext: UpNext, source: QueueSource)? {
+        guard let track = playback.track else { return nil }
+        if track.bundleID == ScriptablePlayer.spotify.rawValue, let spotifyQueue { return (spotifyQueue, .spotify) }
+        guard latest.track == track, let upNext = latest.upNext else { return nil }
+        return (upNext, .nowPlayingApp)
+    }
+
     // MARK: State
 
-    /// Re-derives `playback` from the latest report, the preferences and the time. Running it again with
-    /// nothing new changes nothing.
+    /// Re-derives `playback` and `upNext` from the latest report, the Spotify queue, the preferences and the time.
+    /// Running it again with nothing new changes nothing.
     private func update() {
         let now = Date()
         var next = playback
@@ -113,6 +160,8 @@ final class NowPlayingService {
         next = next.expired(at: now, linger: settings.collapse.linger)
         let songChanged = next.track?.key != playback.track?.key
         if next != playback { playback = next }
+        let queue = shownQueue?.upNext
+        if queue != upNext { upNext = queue }
         scheduleExpiry()
         if songChanged {
             lookUpLyrics()
