@@ -40,6 +40,8 @@ struct MusicSettingsPane: View {
                 Text("Shuffle and Repeat work with Music and Spotify. Favorite works with Music only.")
             }
 
+            PlayerShortcutsSettingsSection()
+
             Section {
                 Toggle("Match Song Color", isOn: $matchSongColor)
                 Toggle("Show Lyrics", isOn: $showLyrics)
