@@ -1,6 +1,6 @@
 # Mentra
 
-Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, has a weather page, and shows what your coding agents are doing. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
+Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, has a weather page, and shows what your coding agents are doing. It keeps the files you drag to the notch on a shelf and sends them with AirDrop. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
 
 ## Requirements
 
@@ -50,8 +50,9 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 ## Use the island
 
 - Hover over the notch to open the island, or click it when **Expand on Hover** is off. Click again or move away to close it.
-- Swipe sideways with two fingers on the open island to change pages: music, weather and agents.
+- Swipe sideways with two fingers on the open island to change pages: music, weather, agents and shelf.
 - Swipe sideways on the small music island to skip to the next or previous track.
+- Drag files from Finder to the notch, then drop them on **Shelf** to keep them, or on **AirDrop** to send them.
 
 ## Features
 
@@ -60,6 +61,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
 - **Agents.** Mentra shows what each Claude Code session is doing, flags a session that needs your approval, and brings its terminal forward when you click it.
+- **Shelf and AirDrop.** Drag files to the notch, and the island opens into two zones. Files you drop on **Shelf** stay on the Shelf page of the open island, newest first. Click a file there to open it, drag it out to put it anywhere, or right-click it for **Show in Finder**, **AirDrop** and **Remove from Shelf**. Files you drop on **AirDrop** open the system AirDrop window. The shelf holds a reference to each file, never a copy. It follows a file that you move or rename, and it empties when Mentra quits. To stop the zones from opening, turn off **Accept Files Dragged to the Notch** under **Settings > Shelf**.
 - **Equalizer.** Each app gets its own six-band curve, with presets, applied live to that app's sound. Mentra follows the app that is playing. Under **Settings > Equalizer**, pick an app and drag its curve.
 - **Lock screen.** While your Mac is locked, a card above the password field shows the song, its progress and the playback controls. The card never takes keyboard focus, so typing your password is unaffected.
 - **Face Unlock.** At the lock screen, click **Unlock with Face** below the notch. Mentra checks your face with the built-in camera, asks you to blink, and types your saved login password. Face Unlock is off until you enroll your face, save your password and turn it on under **Settings > Face Unlock**.

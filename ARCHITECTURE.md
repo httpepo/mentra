@@ -6,16 +6,17 @@ This page explains the design of Mentra's core and the reasons behind it. For bu
 
 Each chosen screen gets one `IslandPanel` (`Mentra/Island/IslandPanel.swift`). It is a borderless, non-activating `NSPanel` at window level `mainMenu + 3`, which puts it above the menu bar and below pop-up menus. The panel has a fixed size, big enough for the expanded island and its shadow, and is pinned to the top center of the screen. SwiftUI animates the island inside it. Resizing a window frame on every animation step stutters, and animating a shape inside a fixed window does not.
 
-A fixed transparent window would swallow clicks meant for the menu bar under it. So `IslandWindowController` watches the pointer with global and local `NSEvent` monitors and sets `ignoresMouseEvents` to `true` whenever the pointer is outside the island's current shape. Hover detection reads the same rectangle, so "hovered" and "clickable" can never disagree.
+A fixed transparent window would swallow clicks meant for the menu bar under it. So `IslandWindowController` watches the pointer with global and local `NSEvent` monitors and sets `ignoresMouseEvents` to `true` whenever the pointer is outside the island's current shape. Hover detection and file drops read the same rectangle, `IslandModel.interactiveRect(on:)`, so "hovered", "clickable" and "droppable" can never disagree.
 
 ## The island shows one derived presentation
 
-`IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, and which page is selected. What the island shows is computed in `IslandModel.presentation`:
+`IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, which page is selected, and which drop zone a file drag is over. What the island shows is computed in `IslandModel.presentation`:
 
-1. Expanded, if the user opened it.
-2. Otherwise the current overlay, if one is showing.
-3. Otherwise the primary live activity, if any.
-4. Otherwise idle, which matches the hardware notch.
+1. The drop zones, while files are dragged over the island.
+2. Otherwise expanded, if the user opened it.
+3. Otherwise the current overlay, if one is showing.
+4. Otherwise the primary live activity, if any.
+5. Otherwise idle, which matches the hardware notch.
 
 Each presentation maps to one `IslandSize`, and `NotchMetrics` turns a size into points for the current screen. No flag such as `isShowingOverlay` exists to fall out of sync with the others.
 
@@ -26,6 +27,18 @@ While the island is expanded, overlays show as a small badge in its header inste
 An overlay (`Mentra/Core/Overlay.swift`) is a transient event such as a volume change or AirPods connecting. Every monitor posts to the one `OverlayCenter`. A newer overlay replaces the current one and restarts its timer, so holding a volume key keeps a single overlay alive and updates it in place. Each overlay payload type lives in its feature's folder. The `Overlay` enum only names them.
 
 A live activity (`Mentra/Core/LiveActivity.swift`) is ongoing work, such as music playing or a coding agent running. Each feature reports an `ActivityCandidate` with an urgency (`ambient` or `attention`) and the time it last changed. `LiveActivity.primary(among:)` picks the one the compact island shows.
+
+## Files dropped on the island
+
+A file dragged from another app reaches the island through the same mouse passthrough as hover. `pointerMoved` runs on global `leftMouseDragged` events as well as `mouseMoved`, so while a drag is over the island's shape, the window stops ignoring the mouse and AppKit routes the drag to it.
+
+`IslandHostingView` is the drop target. It takes a drag only while the pointer is inside `IslandModel.interactiveRect(on:)`. The window is wider and taller than the open island, and without that test a drop on the transparent margin would land in Mentra instead of the window underneath. The view also refuses a drag that Mentra started itself, which has a `draggingSource`, so a file dragged out of the Shelf page leaves the page in place.
+
+For a drag it accepts, the view reports the zone under the pointer to `IslandModel.dropZone`. The left half of the island is Shelf, and the right half is AirDrop. `performDragOperation` reads the file URLs from the drag pasteboard and hands them to the model in the same call, so the island goes from the drop zones to the Shelf page, or closes for AirDrop, in one step. When hover ends, the model clears the zone too, because a drag that left the island's rectangle is over nothing.
+
+The drop target is AppKit code rather than SwiftUI's `onDrop`. `ImageRenderer` draws `onDrop` as a yellow placeholder, which marked every Debug snapshot. `onDrop` also delivers `NSItemProvider`s that load asynchronously, which left a gap between a drop and its result.
+
+The shelf keeps its files in memory only. Each item holds a bookmark, so it follows a file that is moved or renamed while Mentra runs. Saving the shelf would mean resolving those files again at launch. For files in Downloads, Desktop or Documents, macOS can then ask for folder access with nothing on screen to explain why.
 
 ## Features own their folders
 
@@ -38,6 +51,7 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 | `System` | Battery, AirPods and Focus overlays |
 | `Weather` | The weather page |
 | `Agent` | Coding agent activity from Claude Code hooks |
+| `Shelf` | Files dropped on the island, the Shelf page, the drop zones and AirDrop |
 | `Equalizer` | Per-app EQ curves, applied through a Core Audio process tap |
 | `LockScreen` | The Now Playing card above the lock screen |
 | `FaceUnlock` | Face enrollment, the scan with liveness, and typing the password |
@@ -72,4 +86,4 @@ On a notched display, a maximized window has the same frame as a full-screen win
 
 ## Debug builds can be driven by scripts
 
-Debug builds listen for the distributed notification `app.mentra.debug` (`Mentra/App/DebugCommands.swift`). `Tools/mentra-debug.sh` sends commands that post sample overlays, expand or collapse the island, dump its state, or render it to a PNG with `ImageRenderer`. Rendering needs no screen-recording permission, so the island can be checked from a terminal.
+Debug builds listen for the distributed notification `app.mentra.debug` (`Mentra/App/DebugCommands.swift`). `Tools/mentra-debug.sh` sends commands that post sample overlays, expand or collapse the island, act out a file drag or drop, dump its state, or render it to a PNG with `ImageRenderer`. Rendering needs no screen-recording permission, so the island can be checked from a terminal.

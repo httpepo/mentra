@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A shelf, and AirDrop from the notch. Drag files from Finder to the notch, and the island opens into two zones. Files dropped on **Shelf** stay on a new Shelf page of the open island, where you can open them, drag them out, show them in Finder, send them with AirDrop or remove them. Files dropped on **AirDrop** open the system AirDrop window. The shelf follows a file that you move or rename, and it empties when Mentra quits. **Accept Files Dragged to the Notch** under **Settings > Shelf** turns the zones off.
+
 ## [1.0.0] - 2026-12-18
 
 ### Added

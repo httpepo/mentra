@@ -11,7 +11,7 @@ An agent on this Mac **cannot hover, click, swipe or type**: the agent's process
 
 | Driver | What it reaches | Kind of proof |
 | --- | --- | --- |
-| Debug channel (`Tools/mentra-debug.sh`, distributed notification `app.mentra.debug`, Debug builds only) | `post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `state`, `snapshot` (see `Mentra/App/DebugCommands.swift`) | Debug stand-in: calls the same model methods as the pointer and the monitors, but skips hit-testing, gesture tracking and preference filtering |
+| Debug channel (`Tools/mentra-debug.sh`, distributed notification `app.mentra.debug`, Debug builds only) | `post`, `expand`, `collapse`, `hover`, `page`, `agent`, `drag`, `drop`, `shelf`, `lockcard`, `state`, `snapshot` (see `Mentra/App/DebugCommands.swift`) | Debug stand-in: calls the same model methods as the pointer and the monitors, but skips hit-testing, gesture tracking and preference filtering |
 | `mentra-verify probe` (`Tools/NowPlayingProbe`) | The system Now Playing → MentraBridge in perl → the music island | Real path |
 | `mentra-verify volume bump` | The default output device's volume → Mentra's CoreAudio observer → volume overlay | Real path |
 | `mentra-verify hook` | Mentra's own Claude Code hook script → its event inbox → the Agents page | Real path (minus Claude Code itself) |
@@ -56,7 +56,7 @@ It is ready when it prints:
 
 ```text
 READY pid=<pid> build=<git rev> run=<repo>/build/verify/runs/<stamp>
-state: presentation=idle expanded=false hovering=false focus=false
+state: presentation=idle expanded=false hovering=false focus=false shelf=0
 id=<window> role=island onscreen=1 display=builtin x=410 y=0 w=692 h=264 owner=Mentra pid=<pid> title=
 ```
 
@@ -74,9 +74,9 @@ Read-only. Run it after launch and whenever something looks off. Each line is `P
 
 | Command | Does |
 | --- | --- |
-| `mentra-verify state [LABEL]` | Prints `presentation=<id> expanded=<bool> hovering=<bool> focus=<bool>` and appends it with the time and LABEL to `evidence/state.log`. Fails if more than one instance answers. |
+| `mentra-verify state [LABEL]` | Prints `presentation=<id> expanded=<bool> hovering=<bool> focus=<bool> shelf=<count>` and appends it with the time and LABEL to `evidence/state.log`. Fails if more than one instance answers. |
 | `mentra-verify expect PRESENTATION [SECONDS]` | Polls `state` until the presentation matches (default 10 s), and logs it. Use it instead of fixed sleeps. |
-| `mentra-verify cmd "COMMAND"` | Sends one debug command and logs it: `post volume\|brightness\|power\|airPods\|focus`, `dismiss`, `expand`, `collapse`, `hover on\|off`, `page nowPlaying\|weather\|agent`, `agent working\|needsYou\|done\|end`, `lockcard on\|off`. |
+| `mentra-verify cmd "COMMAND"` | Sends one debug command and logs it: `post volume\|brightness\|power\|airPods\|focus`, `dismiss`, `expand`, `collapse`, `hover on\|off`, `page nowPlaying\|weather\|agent\|shelf`, `agent working\|needsYou\|done\|end`, `drag shelf\|airDrop\|end`, `drop shelf\|airDrop PATH[\|PATH…]`, `shelf clear`, `lockcard on\|off`. |
 | `mentra-verify snapshot NAME` | Renders the island as it is now to `evidence/NAME.png` and waits for the file. |
 | `mentra-verify windows [NAME]` | Lists the instance's windows (id, role, on screen, display, frame); with NAME, saves to `evidence/NAME.txt`. |
 | `mentra-verify probe [SECONDS] [--artwork]` | Publishes the silent track "Mentra Probe Song" by "Probe Artist" (default 30 s). |
@@ -85,7 +85,7 @@ Read-only. Run it after launch and whenever something looks off. Each line is `P
 | `mentra-verify logs [DURATION]` | The instance's unified log (default last 10 minutes) and its stderr. |
 | `mentra-verify shot NAME` | Captures the island window's real pixels with `screencapture`. Only with the user's consent, see Evidence. |
 
-Presentations are `idle`, `overlay.volume|brightness|power|airPods|focus`, `activity.nowPlaying`, `activity.agent` and `expanded.nowPlaying|weather|agent`. `focus=true` means a Focus mode is on in macOS, read from the system log; while it is on, real battery and AirPods overlays are hidden by default.
+Presentations are `idle`, `overlay.volume|brightness|power|airPods|focus`, `activity.nowPlaying`, `activity.agent`, `dropping` and `expanded.nowPlaying|weather|agent|shelf`. `shelf=<count>` is the number of files on the shelf. `focus=true` means a Focus mode is on in macOS, read from the system log; while it is on, real battery and AirPods overlays are hidden by default.
 
 ## Evidence
 
