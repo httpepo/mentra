@@ -2,7 +2,7 @@ import AppKit
 import Observation
 
 enum IslandPage: String, CaseIterable, Identifiable {
-    case nowPlaying, weather, agent
+    case nowPlaying, weather, agent, shelf
     var id: Self { self }
 
     var title: String {
@@ -10,6 +10,7 @@ enum IslandPage: String, CaseIterable, Identifiable {
         case .nowPlaying: "Now Playing"
         case .weather: "Weather"
         case .agent: "Agents"
+        case .shelf: "Shelf"
         }
     }
 }
@@ -82,6 +83,7 @@ final class IslandModel {
         var pages: [IslandPage] = [.nowPlaying]
         if hub.weather.config.isEnabled { pages.append(.weather) }
         if hub.agent.hasSessions { pages.append(.agent) }
+        if hub.shelf.hasItems { pages.append(.shelf) }
         return pages
     }
 
@@ -112,9 +114,10 @@ final class IslandModel {
         if isExpanded { collapse() } else { expand() }
     }
 
-    func expand() {
+    func expand(on page: IslandPage? = nil) {
+        if let page { self.page = page }
         guard !isExpanded else { return }
-        if hub.primaryActivity == .agent { page = .agent }
+        if page == nil, hub.primaryActivity == .agent { self.page = .agent }
         isExpanded = true
         if Prefs.get(Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -155,7 +158,7 @@ final class IslandModel {
         switch zone {
         case .shelf:
             hub.shelf.add(urls)
-            expand()
+            expand(on: .shelf)
         case .airDrop:
             hub.shelf.airDrop(urls)
             collapse()

@@ -8,7 +8,7 @@ import SwiftUI
 ///
 ///     snapshot /path/out.png     render the first island as it is now
 ///     post volume|brightness|power|airPods|focus
-///     expand | collapse | hover on|off | page nowPlaying|weather|agent | dismiss
+///     expand | collapse | hover on|off | page nowPlaying|weather|agent|shelf | dismiss
 ///     state /path/log.txt         append the first island's state
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
