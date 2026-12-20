@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, music, equalizer, overlays, lockScreen, faceUnlock, weather, agents, about
+    case general, music, equalizer, overlays, lockScreen, faceUnlock, weather, shelf, agents, about
     var id: Self { self }
 
     var title: String {
@@ -13,6 +13,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .lockScreen: "Lock Screen"
         case .faceUnlock: "Face Unlock"
         case .weather: "Weather"
+        case .shelf: "Shelf"
         case .agents: "Agents"
         case .about: "About"
         }
@@ -27,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .lockScreen: "lock.display"
         case .faceUnlock: "faceid"
         case .weather: "cloud.sun"
+        case .shelf: "tray.full"
         case .agents: "sparkles"
         case .about: "info.circle"
         }
@@ -53,6 +55,7 @@ struct SettingsView: View {
                 case .lockScreen: LockScreenSettingsPane(service: hub.lockScreen)
                 case .faceUnlock: FaceUnlockSettingsPane(service: hub.faceUnlock)
                 case .weather: WeatherSettingsPane(service: hub.weather)
+                case .shelf: ShelfSettingsPane(service: hub.shelf)
                 case .agents: AgentSettingsPane(service: hub.agent)
                 case .about: AboutPane()
                 }
