@@ -173,6 +173,9 @@ $others"
   # Preferences live in the copy's own domain. Start it empty, then seed.
   defaults delete "$BUNDLE_ID" > /dev/null 2>&1
   (( first_launch )) || defaults write "$BUNDLE_ID" app.hasLaunchedBefore -bool true
+  # With the player shortcuts on, the copy's open Now Playing page takes keyboard focus from the user's app. They
+  # start off; a run that checks them seeds music.shortcutsEnabled true.
+  defaults write "$BUNDLE_ID" music.shortcutsEnabled -bool false
   local i
   for (( i = 1; i <= ${#seeds}; i += 3 )); do
     defaults write "$BUNDLE_ID" "${seeds[i]}" "${seeds[i+1]}" "${seeds[i+2]}" || die "cannot seed ${seeds[i]}"
