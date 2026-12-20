@@ -264,7 +264,9 @@ final class NowPlayingService {
         let preview = UpNextPreview(song: next, after: track, handover: schedule.end)
         upNextPost = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(schedule.start.timeIntervalSinceNow, 0)))
-            guard let self, !Task.isCancelled else { return }
+            // A wake-up after the handover, as when the Mac slept meanwhile, would post a preview that leaves at
+            // once and still count as the song's one preview.
+            guard let self, !Task.isCancelled, schedule.end.timeIntervalSinceNow >= UpNextPreview.shortest else { return }
             previewedSong = track.key
             overlays.post(.upNext(preview))
         }
