@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
 ### Added
 
 - A shelf, and AirDrop from the notch. Drag files from Finder to the notch, and the island opens into two zones. Files dropped on **Shelf** stay on a new Shelf page of the open island, where you can open them, drag them out, show them in Finder, send them with AirDrop or remove them. Files dropped on **AirDrop** open the system AirDrop window. The shelf follows a file that you move or rename, and it empties when Mentra quits. **Accept Files Dragged to the Notch** under **Settings > Shelf** turns the zones off.
@@ -29,5 +31,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/httpepo/mentra/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/httpepo/mentra/releases/tag/v1.0.0
