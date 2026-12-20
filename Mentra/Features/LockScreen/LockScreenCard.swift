@@ -66,7 +66,7 @@ struct LockScreenCard: View {
     /// Shrinks a little while paused. The glow dims with it.
     private func artwork(_ track: Track) -> some View {
         let side = pt(56)
-        let glow = track.artwork.map { Color(.sRGB, red: $0.tint.red, green: $0.tint.green, blue: $0.tint.blue) }
+        let glow = track.artwork.map(\.tint.color)
         return ZStack {
             if let artwork = track.artwork {
                 Image(nsImage: artwork.image)

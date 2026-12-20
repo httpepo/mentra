@@ -420,10 +420,14 @@ extension TimeInterval {
     }
 }
 
+extension SongColor {
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+}
+
 private extension Track {
     /// The song color, or white when the user turned matching off or the artwork has no color.
     func tint(matching matchSongColor: Bool) -> Color {
         guard matchSongColor, let tint = artwork?.tint else { return .white }
-        return Color(.sRGB, red: tint.red, green: tint.green, blue: tint.blue)
+        return tint.color
     }
 }

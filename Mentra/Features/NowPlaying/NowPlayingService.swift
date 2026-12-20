@@ -17,6 +17,8 @@ final class NowPlayingService {
     let outputs = AudioOutputs()
     let animatedArtwork = AnimatedArtwork()
     let spotify = SpotifyConnection()
+    /// Where the Up Next preview is posted.
+    @ObservationIgnored private let overlays: OverlayCenter
 
     /// Spotify's queue as the Spotify connection last read it, nil while no account is connected. Spotify publishes
     /// no queue to MediaRemote, so for a Spotify song this replaces the bridge's queue.
@@ -30,8 +32,16 @@ final class NowPlayingService {
     @ObservationIgnored private var bridge: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored private var spotifyRead: Task<Void, Never>?
+    /// Posts the Up Next preview when its time comes.
+    @ObservationIgnored private var upNextPost: Task<Void, Never>?
+    /// The song whose Up Next preview was posted, so the preview shows once per song.
+    @ObservationIgnored private var previewedSong: SongKey?
     @ObservationIgnored private var lyricsInFlight: Set<SongKey> = []
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+
+    init(overlays: OverlayCenter) {
+        self.overlays = overlays
+    }
 
     /// Non-nil while music should hold the compact island open.
     var activity: ActivityCandidate? { playback.activity }
@@ -39,13 +49,6 @@ final class NowPlayingService {
     /// The playing app when Mentra can script it.
     var scriptablePlayer: ScriptablePlayer? {
         playback.track?.bundleID.flatMap(ScriptablePlayer.init(rawValue:))
-    }
-
-    /// The moment the shown song hands over to the next one: the transition start when the app mixes, else the
-    /// duration.
-    var handoverTime: TimeInterval? {
-        guard let track = playback.track else { return nil }
-        return track.transition?.start ?? track.duration
     }
 
     func start() {
@@ -173,6 +176,7 @@ final class NowPlayingService {
         let queue = shownQueue?.upNext
         if queue != upNext { upNext = queue }
         scheduleExpiry()
+        planUpNextPreview(songChanged: songChanged)
         if songChanged {
             lookUpLyrics()
             animatedArtwork.follow(playback.track, enabled: settings.animatedArtwork)
@@ -204,6 +208,24 @@ final class NowPlayingService {
             try? await Task.sleep(for: .seconds(max(deadline.timeIntervalSinceNow, 0)))
             guard !Task.isCancelled else { return }
             self?.update()
+        }
+    }
+
+    /// Posts the Up Next preview for the song after the shown one, `UpNextPreview.lead` seconds before the handover,
+    /// once per song. Every update plans it again, so a pause, a seek, or a change of source, song or queue replaces
+    /// the pending post. A new song or a pause also takes down a preview that is showing. The preview leaves on its
+    /// own at the handover.
+    private func planUpNextPreview(songChanged: Bool) {
+        upNextPost?.cancel()
+        if songChanged || !playback.isPlaying { overlays.dismiss(.upNext) }
+        guard let track = playback.track, track.key != previewedSong, let next = upNext?.items.first,
+              let schedule = UpNextPreview.schedule(for: playback, at: .now) else { return }
+        let preview = UpNextPreview(song: next, after: track, handover: schedule.end)
+        upNextPost = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(schedule.start.timeIntervalSinceNow, 0)))
+            guard let self, !Task.isCancelled else { return }
+            previewedSong = track.key
+            overlays.post(.upNext(preview))
         }
     }
 

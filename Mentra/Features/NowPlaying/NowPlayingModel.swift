@@ -29,6 +29,12 @@ struct Track: Equatable {
         SongKey(title: title, artist: artist, album: album, duration: Int((duration ?? 0).rounded()))
     }
 
+    /// The moment the song hands over to the next one, in seconds into it: the transition's start when the app mixes
+    /// it into the next song, else its end. Nil when its length is unknown.
+    var handoverTime: TimeInterval? {
+        transition?.start ?? duration
+    }
+
     /// The position at `date` while the song plays.
     func position(at date: Date) -> TimeInterval {
         clamped(elapsed + date.timeIntervalSince(reference) * rate)

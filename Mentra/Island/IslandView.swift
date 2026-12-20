@@ -83,6 +83,7 @@ struct OverlayView: View {
         case .power(let event): PowerOverlayView(event: event, metrics: metrics)
         case .airPods(let event): AirPodsOverlayView(event: event, metrics: metrics)
         case .focus(let event): FocusOverlayView(event: event, metrics: metrics)
+        case .upNext(let preview): UpNextPreviewView(preview: preview, metrics: metrics)
         }
     }
 }

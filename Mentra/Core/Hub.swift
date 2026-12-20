@@ -24,7 +24,7 @@ final class Hub {
     init() {
         let overlays = OverlayCenter()
         self.overlays = overlays
-        nowPlaying = NowPlayingService()
+        nowPlaying = NowPlayingService(overlays: overlays)
         agent = AgentService()
         weather = WeatherService()
         shelf = ShelfService()
