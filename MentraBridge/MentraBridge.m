@@ -20,8 +20,9 @@
 //   queue                     up to 12 songs after this one, in play order, each {id, title, artist, album,
 //                             duration, artworkData} with the artwork as base64 JPEG of about 96 px
 //
-// A line without a title means nothing is playing. An app that accepts none of the three queue commands gets
-// neither queueAbilities nor queue. Identical consecutive lines are suppressed.
+// A line without a title means nothing is playing. An app that accepts none of the three queue commands gets no
+// queueAbilities, queue, audioFormat or transition, which all come from its playback queue. Identical consecutive
+// lines are suppressed.
 
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
@@ -389,15 +390,19 @@ static void readNowPlaying(void (^completion)(NSString *line, BOOL hasTitle)) {
         }
         dispatch_group_leave(group);
     });
+    // The queue is read only from an app that accepts queue commands, so an app without a queue, which might never
+    // answer, cannot hold every line back until the two-second cutoff.
     dispatch_group_enter(group);
     readQueueAbilities(^(NSArray<NSString *> *abilities) {
         queueAbilities = abilities;
-        dispatch_group_leave(group);
-    });
-    dispatch_group_enter(group);
-    readPlaybackQueue(^(NSArray *items) {
-        queueItems = items;
-        dispatch_group_leave(group);
+        if (abilities.count == 0) {
+            dispatch_group_leave(group);
+            return;
+        }
+        readPlaybackQueue(^(NSArray *items) {
+            queueItems = items;
+            dispatch_group_leave(group);
+        });
     });
 
     dispatch_group_notify(group, main, ^{
