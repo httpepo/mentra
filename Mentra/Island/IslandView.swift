@@ -33,10 +33,10 @@ struct IslandView: View {
             Button("Settings…") { SettingsWindowController.shared.show() }
             Button("Quit Mentra") { NSApp.terminate(nil) }
         }
-        .scaleEffect(model.isHovering && !model.isExpanded ? 1.05 : 1, anchor: .top)
+        .scaleEffect(model.isHovering && size != .expanded ? 1.05 : 1, anchor: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
-        .animation(model.isExpanded ? Self.openSpring : Self.closeSpring, value: size)
+        .animation(size == .expanded ? Self.openSpring : Self.closeSpring, value: size)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: model.isHovering)
         .animation(.smooth(duration: 0.28), value: model.presentation.contentID)
     }
@@ -62,6 +62,8 @@ private struct IslandContent: View {
                 ActivityView(activity: activity, hub: model.hub, metrics: model.metrics)
             case .expanded(let page):
                 ExpandedView(model: model, page: page)
+            case .dropping(let zone):
+                FileDropView(zone: zone, metrics: model.metrics)
             }
         }
         .id(presentation.contentID)
