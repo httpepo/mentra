@@ -14,6 +14,8 @@ import SwiftUI
 ///                                 move puts it at position M
 ///     key playPause|nextTrack|previousTrack|volumeUp|volumeDown|close   run a player shortcut's action on the
 ///                                 first island, as its key would
+///     queueview on|off            show or hide the queue on the first island's Now Playing page, as its queue
+///                                 button does; send it after expand, because opening the island hides the queue
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
 ///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
@@ -87,8 +89,9 @@ final class DebugCommands {
                 return NSLog("Mentra debug: key needs one of \(PlayerAction.allCases.map(\.rawValue).joined(separator: "|"))")
             }
             if let model { action.perform(on: model) }
+        case "queueview": model?.isShowingQueue = argument == "on"
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false)\n" } ?? "no island\n"
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)
