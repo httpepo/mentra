@@ -38,6 +38,10 @@ final class NowPlayingService {
     @ObservationIgnored private var previewedSong: SongKey?
     @ObservationIgnored private var lyricsInFlight: Set<SongKey> = []
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+    #if DEBUG
+    /// Edits that debug commands made to a song, by name, applied to each of its reports until the song changes.
+    @ObservationIgnored private var debugEdits: (song: SongKey, edits: [String: (inout Track) -> Void])?
+    #endif
 
     init(overlays: OverlayCenter) {
         self.overlays = overlays
@@ -67,11 +71,9 @@ final class NowPlayingService {
         }
         bridge = Task { [weak self] in
             for await report in NowPlayingBridge.reports() {
-                self?.latest = report
-                self?.update()
+                self?.receive(report)
             }
-            self?.latest = .nothing
-            self?.update()
+            self?.receive(.nothing)
         }
     }
 
@@ -186,6 +188,19 @@ final class NowPlayingService {
 
     // MARK: State
 
+    /// Takes a report from the bridge, with the debug edits for its song in Debug builds, and derives the state again.
+    private func receive(_ report: Report) {
+        latest = report
+        #if DEBUG
+        if let debugEdits, report.track?.key == debugEdits.song {
+            latest = report.editingTrack { track in debugEdits.edits.values.forEach { $0(&track) } }
+        } else {
+            debugEdits = nil
+        }
+        #endif
+        update()
+    }
+
     /// Re-derives `playback` and `upNext` from the latest report, the Spotify queue, the preferences and the time.
     /// Running it again with nothing new changes nothing.
     private func update() {
@@ -291,3 +306,27 @@ private struct MusicSettings: Equatable {
                       animatedArtwork: Prefs.get(Prefs.animatedArtwork))
     }
 }
+
+#if DEBUG
+extension NowPlayingService {
+    /// Applies `edit` to the shown song as its app reports it, now and in each report until the song changes, so a
+    /// debug command can render a state the player cannot be asked for. An edit replaces the earlier one with the
+    /// same `name`.
+    func debugEditShownSong(_ name: String, _ edit: @escaping (inout Track) -> Void) {
+        guard let song = latest.track?.key, song == playback.track?.key else { return }
+        var edits: [String: (inout Track) -> Void] = [:]
+        if let debugEdits, debugEdits.song == song { edits = debugEdits.edits }
+        edits[name] = edit
+        debugEdits = (song, edits)
+        receive(latest)
+    }
+}
+
+private extension Report {
+    func editingTrack(_ edit: (inout Track) -> Void) -> Report {
+        guard case .track(var track, let isPlaying, let upNext) = self else { return self }
+        edit(&track)
+        return .track(track, isPlaying: isPlaying, upNext: upNext)
+    }
+}
+#endif

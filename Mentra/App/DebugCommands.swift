@@ -16,6 +16,11 @@ import SwiftUI
 ///                                 first island, as its key would
 ///     queueview on|off            show or hide the queue on the first island's Now Playing page, as its queue
 ///                                 button does; send it after expand, because opening the island hides the queue
+///     upnext                      post the Up Next preview of the first song in Up Next now, as its timer does
+///                                 10 s before the shown song hands over to it
+///     transition on|off           make the shown song report an audible transition from 5 s before its position
+///                                 to 5 s after it, or no transition, until the song changes
+///     quality lossless|hires|atmos|none   make the shown song report that audio quality until the song changes
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
 ///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
 ///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
@@ -90,6 +95,30 @@ final class DebugCommands {
             }
             if let model { action.perform(on: model) }
         case "queueview": model?.isShowingQueue = argument == "on"
+        case "upnext":
+            guard let track = hub.nowPlaying.playback.track, let next = hub.nowPlaying.upNext?.items.first else {
+                return NSLog("Mentra debug: upnext needs a song showing and a song after it in Up Next")
+            }
+            hub.overlays.post(.upNext(UpNextPreview(song: next, after: track, handover: .now + UpNextPreview.lead)),
+                              force: true)
+        case "transition":
+            guard argument == "on" || argument == "off" else { return NSLog("Mentra debug: transition needs on|off") }
+            let position = hub.nowPlaying.playback.position(at: .now)
+            let mix = argument == "on" ? SongTransition(start: position - 5, end: position + 5, style: 1) : nil
+            hub.nowPlaying.debugEditShownSong("transition") { track in
+                track.transition = mix
+                track.isInTransition = mix != nil
+            }
+        case "quality":
+            let quality: AudioQuality?
+            switch argument {
+            case "lossless": quality = .lossless(bitDepth: 16, sampleRate: 44_100)
+            case "hires": quality = .hiResLossless(bitDepth: 24, sampleRate: 96_000)
+            case "atmos": quality = .dolbyAtmos
+            case "none": quality = nil
+            default: return NSLog("Mentra debug: quality needs lossless|hires|atmos|none")
+            }
+            hub.nowPlaying.debugEditShownSong("quality") { $0.quality = quality }
         case "state":
             let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
