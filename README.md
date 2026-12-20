@@ -23,7 +23,7 @@ To update a Homebrew install, run `brew upgrade --cask mentra`. [CHANGELOG.md](C
 
 1. Under **Settings > Agents**, turn off **Claude Code**. Otherwise Claude Code keeps running Mentra's hook after Mentra is gone.
 2. Under **Settings > Face Unlock**, choose **Forget Face and Password…** to delete your saved password and face from the keychain.
-3. If you connected Spotify or Last.fm, choose **Disconnect** under **Settings > Music > Spotify Queue** or **Settings > Music > Last.fm** to delete its sign-in from the keychain.
+3. If you connected Last.fm, choose **Disconnect** under **Settings > Music > Last.fm** to delete its sign-in from the keychain.
 4. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
 
 To also remove Mentra's settings, caches and Claude Code hook folder, run `brew uninstall --zap --cask mentra` instead.
@@ -60,7 +60,6 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 
 - **Music.** Mentra shows what any app is playing: artwork, title, artist and a progress bar you can drag. Controls include previous, play or pause, next, a left button of your choice (shuffle, repeat or favorite), and an output device menu. Right-click the left button for every option the playing app has, and to choose another button. Click the artwork to open the app that plays the song. When Mentra can't tell which app that is, the artwork opens the **Default Music App** you choose under **Settings > Music**, as does the button on the empty music page. In Music, a badge after the artist shows **Lossless**, **Hi-Res Lossless** or **Dolby Atmos**. While AutoMix mixes one song into the next, an **AutoMix** badge appears, the next song's artwork sweeps in, a ring turns around the artwork, and the level bars of the small island ripple. Synced lyrics come from LRCLIB. The island takes the color of the artwork and closes a set time after you pause. When an album has Apple Music motion artwork, the music page plays it, muted and looped. Motion artwork needs an Apple Developer account: either enable MusicKit for Mentra's App ID, or paste a developer token under **Settings > Music**.
 - **Queue.** When the playing app shares its queue, as Music does, the queue button beside the output menu lists the songs after the current one. Double-click a song to play it, drag it to move it, or point at it and click its remove button. Right-click a song for **Play Now**, **Play Next** and **Remove from Queue**. About 10 seconds before a song ends, or before AutoMix starts to mix it into the next one, an **Up Next** card shows the next song and counts down the seconds. You can turn the card off under **Settings > Overlays**.
-- **Spotify's queue.** Spotify doesn't share its queue with macOS, so Mentra reads it through the Spotify Web API, with a Spotify app that you create. In Spotify's queue you can only play a song, and Mentra plays it by skipping forward to it in Spotify. See [Show Spotify's queue](#show-spotifys-queue).
 - **Last.fm.** Mentra scrobbles the songs you play to your Last.fm account, with the API key and shared secret of your own Last.fm API account. See [Scrobble to Last.fm](#scrobble-to-lastfm).
 - **Volume and brightness.** The keys show their level in the notch instead of the system HUD. Option and Shift together make finer steps. Without Accessibility access, Mentra still shows volume changes in the notch, next to the system HUD.
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
@@ -73,19 +72,6 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 
 > **Warning:** A Mac camera has no depth sensor, so a photo or a video of your face might unlock your Mac. Mentra requires a blink and limits Face Unlock to a set time after you lock, at most three failed scans, and only after you have unlocked once with your password since Mentra started. Use Face Unlock only where you trust the people around you.
 
-### Show Spotify's queue
-
-Mentra reads Spotify's queue through the Spotify Web API, with a Spotify app that you create. Spotify says the Web API needs Spotify Premium.
-
-1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), click **Create app**. If the form asks which APIs you use, choose **Web API**.
-2. Add `http://127.0.0.1:43817/callback` to the app's **Redirect URIs**, then save.
-3. Under **Settings > Music > Spotify Queue**, paste the app's **Client ID**, not its client secret, and click **Connect…**.
-4. Approve Mentra on the Spotify page that opens in your browser. Mentra waits 5 minutes for the answer.
-
-Mentra asks Spotify only for the `user-read-playback-state` scope, so it reads your queue and what plays, and changes nothing through the Web API. While the island shows a Spotify song, Mentra reads the queue 1 second after each song change and whenever you open the queue. To play a queued song, Mentra sends Spotify `next track` as many times as the song's place in the queue, which needs Automation access to Spotify. The Web API can't move or remove queued songs, so Spotify's queue has no drag, remove button or **Play Next**.
-
-If connecting fails, **Status** under **Spotify Queue** says why. For example, another app might hold port 43817, which the redirect URI needs. If Spotify refuses with status 403, the account that owns the app needs Premium, and any other account must be added under **User Management** in the dashboard. **Disconnect** deletes Mentra's Spotify tokens from your keychain.
-
 ### Scrobble to Last.fm
 
 Mentra sends Last.fm each song as it starts, and scrobbles the song once it has played for half its length or 4 minutes, whichever comes first. Only time spent playing counts. Songs of 30 seconds or less, and songs without a known length or an artist, never scrobble.
@@ -96,7 +82,7 @@ Mentra sends Last.fm each song as it starts, and scrobbles the song once it has 
 
 **Scrobble From** chooses the apps whose songs count: **Music Only**, **Music and Spotify** or **Any App**. **Music Only** is the default. Mentra scrobbles only songs the island shows, so the **Source** setting applies first. Spotify can scrobble to Last.fm by itself, so choosing Spotify here may count its songs twice. Scrobbles that Last.fm can't take for now wait in memory, and are lost if Mentra quits first. **Disconnect** deletes your Last.fm session and shared secret from your keychain, and drops the scrobbles still waiting. To connect again, paste the shared secret again.
 
-> **Note:** Some of the music player is not verified yet. No call has reached a live Last.fm or Spotify account. Music has been measured only while it played an AAC song, with a transition that only removed silence. The lossless and Dolby Atmos badges and the AutoMix animation rely on values that Music has not been seen to send. Drags, double-clicks and right-clicks in the island, the artwork click and the keyboard shortcuts have run only through Debug commands, or not at all.
+> **Note:** Some of the music player is not verified yet. No call has reached a live Last.fm account. Music has been measured only while it played an AAC song, with a transition that only removed silence. The lossless and Dolby Atmos badges and the AutoMix animation rely on values that Music has not been seen to send. Drags, double-clicks and right-clicks in the island, the artwork click and the keyboard shortcuts have run only through Debug commands, or not at all.
 
 ## Permissions
 
@@ -109,7 +95,7 @@ macOS asks for each permission the first time a feature needs it, never at launc
 | System audio recording | When you turn on **Equalizer** under **Settings > Equalizer** | Processing the playing app's sound |
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
-| Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps, and skipping to a queued song in Spotify |
+| Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps |
 | Apple Music | When you choose **Allow Apple Music…** under **Settings > Music** | Finding animated artwork through MusicKit |
 
 Permissions carry over from build to build while the signing certificate stays the same. After a change of certificate, an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and choose **Grant Access…**:
@@ -131,9 +117,6 @@ Mentra contacts these services:
 | `api.music.apple.com` | **Animated Artwork** is on and MusicKit or a developer token works | The title and artist of the song |
 | `ws.audioscrobbler.com` | You connect a Last.fm account, and then while a song from the apps chosen in **Scrobble From** plays | The title, artist, album and length of each song, and when it started playing. Every call carries your API key, your session key once you are connected, and a signature made with your shared secret. |
 | `www.last.fm` | You click **Connect…** under **Settings > Music > Last.fm** | Your API key and a token, in the approval page that your browser opens |
-| `accounts.spotify.com` | You connect Spotify under **Settings > Music > Spotify Queue**, and when Mentra renews its access | Your app's Client ID, the one-time code from Spotify's consent page, and later the refresh token |
-| `api.spotify.com` | Spotify is connected and the island shows a Spotify song, after each song change and when you open the queue | Mentra's access token, to read your queue and what plays |
-| `i.scdn.co` | Mentra has read Spotify's queue | Requests for the covers of the first 12 songs in the queue, each once while Mentra runs |
 
 Mentra writes these files:
 
@@ -141,7 +124,7 @@ Mentra writes these files:
 - `~/Library/Application Support/Mentra/agent/`, which holds the hook script and the events it hands to Mentra.
 - `weather.json` in Mentra's cache folder, so the last forecast shows at once after a restart.
 - Two items in your login keychain under the service `app.mentra.faceunlock`: your login password and the measurements of your face. **Forget Face and Password…** under **Settings > Face Unlock** deletes both.
-- An item in your login keychain under the service `app.mentra.Mentra.lastfm`, with your Last.fm user name, session key and shared secret, and one under `app.mentra.Mentra.spotify`, with Mentra's Spotify tokens. **Disconnect** under **Settings > Music > Last.fm** or **Settings > Music > Spotify Queue** deletes the item.
+- An item in your login keychain under the service `app.mentra.Mentra.lastfm`, with your Last.fm user name, session key and shared secret. **Disconnect** under **Settings > Music > Last.fm** deletes it.
 
 Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
 

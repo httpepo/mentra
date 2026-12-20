@@ -58,7 +58,7 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 
 | Folder | Owns |
 | --- | --- |
-| `NowPlaying` | Music metadata, playback controls, the queue and the Up Next card, lyrics, output device menu, the player's keyboard shortcuts, Last.fm and Spotify's queue |
+| `NowPlaying` | Music metadata, playback controls, the queue and the Up Next card, lyrics, output device menu, the player's keyboard shortcuts, Last.fm |
 | `HUD` | Volume and brightness keys and their overlays |
 | `System` | Battery, AirPods and Focus overlays |
 | `Weather` | The weather page |
@@ -90,15 +90,9 @@ Sending a queue command needs no helper. `MRMediaRemoteSendCommand` works from M
 
 Once a command is sent, `NowPlayingService.perform` applies it to the queue it holds (`UpNext.applying`), so the island shows the new order before the app reports back. The app's next line replaces that copy with the app's own queue.
 
-## Spotify's queue comes from the Web API
+## Music credentials live in the login keychain
 
-Spotify publishes Now Playing through `MPNowPlayingInfoCenter`, which carries no queue, and its AppleScript cannot reach the queue either. So Mentra reads the queue from the Spotify Web API (`GET /v1/me/player/queue`), through a Spotify app that the user creates. Authorization Code with PKCE needs no client secret, so the user pastes only the app's Client ID, and Mentra asks for the one scope that reads the queue, `user-read-playback-state`.
-
-Spotify's consent page sends the browser back to the redirect URI with a code. A custom URL scheme is the usual way back into a Mac app, but the verification copy and the user's own Mentra would both claim it. So Mentra listens on `http://127.0.0.1:43817/callback` itself, only while a connection attempt runs. An `NWListener` bound to the loopback address takes the callback whose `state` matches the attempt, and answers any other request with an error page. Spotify allows plain `http` only on a loopback IP, not on `localhost`, and accepts a loopback redirect URI only with a port, so the port is fixed. It lies below 49152, where the ports that macOS hands out on its own begin. When another app holds it, Music settings says so.
-
-The tokens are a login keychain item, like the Last.fm session. `KeychainItem` names its service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.spotify`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.
-
-While a Spotify song shows, `NowPlayingService` reads the queue 1 s after each song change, so that a run of skips ends first. It reads the queue again whenever the queue view appears, since Spotify reports no queue change on its own. A failed read keeps the last good queue. The Web API cannot move or remove queued songs, so Spotify's queue only plays. Mentra plays a queued song by skipping to it with Spotify's AppleScript `next track`, once per place in the queue, 300 ms apart.
+The Last.fm session and shared secret, and the Apple Music developer token, are login keychain items. `KeychainItem` names each item's service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.lastfm`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.
 
 ## Child processes are read line by line, never with `FileHandle.bytes`
 

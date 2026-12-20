@@ -50,6 +50,6 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 
 - **Settings window.** Reachable without a click: `mentra-verify launch --first-launch` opens it on launch, and `open "<run>/app/Mentra.app"` (without `-n`) asks the running copy to show it. Its controls need clicks.
 - **Menu bar menu and the right-click menus of the island, the left button and the queue's rows.** Clicks only.
-- **Last.fm and the Spotify queue.** They need the user's own credentials and an approval in the browser.
+- **Last.fm.** It needs the user's own credentials and an approval in the browser.
 - **Lock screen card.** `mentra-verify cmd "lockcard on"` shows the card as an ordinary window where it would sit (check with `mentra-verify windows`). The real lock screen needs the Mac locked, which a run must never do.
 - **Face Unlock and Equalizer.** Not verifiable with this skill: they need the camera, the user's keychain or system audio recording.

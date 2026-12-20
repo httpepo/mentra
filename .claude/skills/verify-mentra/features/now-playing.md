@@ -11,8 +11,7 @@ While any app plays, the closed island shows the song's artwork on the left and 
 - `np-controls` covers previous, play or pause, next, seeking, the left button (shuffle, repeat or favorite) and the output device menu.
 - `np-left-menu` is the left button's right-click menu: **Shuffle**, **Repeat Off**, **Repeat All** and **Repeat One** (**Repeat Off** and **Repeat On** for Spotify), **Favorite** for Music, and the **Left Button** choice. For any other app it holds only the choice.
 - `np-artwork-click` opens the app that plays the song when its artwork is clicked, or the **Default Music App** when the app is unknown. The empty page, **Nothing Playing**, has an **Open Music** or **Open Spotify** button for the default app while that app is installed.
-- `np-queue` puts the songs after the current one, at most 12 from the bridge, in place of the title and progress while the queue button is on. The button shows a list symbol, and its help tag reads **Queue**. A double-click plays a song, a drag moves it, and the remove button that a row shows under the pointer removes it, as far as the app allows. A row's right-click menu has **Play Now**, **Play Next** and **Remove from Queue**. Without songs, the page says **The Queue Is Empty**, **No Queue** or **Spotify Isn't Connected**, the last with an **Open Settings** button.
-- `np-spotify-queue` reads Spotify's queue through the Web API once an account is connected under **Settings > Music > Spotify Queue**, and plays a queued song by skipping forward to it.
+- `np-queue` puts the songs after the current one, at most 12 from the bridge, in place of the title and progress while the queue button is on. The button shows a list symbol, and its help tag reads **Queue**. A double-click plays a song, a drag moves it, and the remove button that a row shows under the pointer removes it, as far as the app allows. A row's right-click menu has **Play Now**, **Play Next** and **Remove from Queue**. Without songs, the page says **The Queue Is Empty**, or **No Queue** when the app shares none. The queue button shows only for an app that shares its queue, such as Music.
 - `np-upnext` shows the first song in Up Next in a card with a countdown ring, from 10 s before the handover until the handover. The handover is the start of the song's transition into the next one when the app reports one, as Music does for AutoMix, or else the end of the song.
 - `np-quality` ends the artist line with a **Lossless**, **Hi-Res Lossless** or **Dolby Atmos** badge.
 - `np-automix` marks an audible transition into the next song: an **AutoMix** badge, a ring around the artwork, the next song's artwork sweeping in, a lighter stretch on the progress bar, and level bars that ripple on the compact island.
@@ -30,7 +29,7 @@ While any app plays, the closed island shows the song's artwork on the left and 
 - Play a lossless or Dolby Atmos song in Music for the badge, or let AutoMix in Music mix into the next song for the animation.
 - While the open island shows the player, press Space, Command with an arrow key, or Esc.
 - Click the artwork, or the **Open Music** button on **Nothing Playing**. Right-click the left button.
-- Under **Settings > Music**, choose when the island collapses after a pause, the left button, the **Default Music App**, the keyboard shortcuts, song colors, lyrics and motion artwork, and connect **Spotify Queue** and **Last.fm**. Under **Settings > Overlays**, switch **Up Next** off or show it during Focus.
+- Under **Settings > Music**, choose when the island collapses after a pause, the left button, the **Default Music App**, the keyboard shortcuts, song colors, lyrics and motion artwork, and connect **Last.fm**. Under **Settings > Overlays**, switch **Up Next** off or show it during Focus.
 
 ## Driving it with mentra-verify
 
@@ -55,7 +54,7 @@ Preconditions:
 - **Quality and AutoMix on any song (debug stand-in).** `mentra-verify cmd "quality hires"` sets the badge of the song that shows, and `lossless`, `atmos` and `none` work the same way. `mentra-verify cmd "transition on"` makes the song report an audible transition from 5 s before its position to 5 s after it, and `mentra-verify cmd "transition off"` removes it. Both hold until the song changes.
 - **Nothing Playing.** With nothing playing, run `mentra-verify cmd expand`, `mentra-verify cmd "page nowPlaying"`, `mentra-verify expect expanded.nowPlaying 5` and `mentra-verify snapshot np-idle`. The render shows `Nothing Playing` and an `Open Music` button, which shows while Music, the default app, is installed. Clicking it needs a person, and it would bring Music to the front.
 - **Artwork click, the left button's menu, the queue under a pointer, and real keys.** Not drivable: they need a pointer or a keyboard. The artwork click would also bring an app to the front, and the left button's menu runs AppleScript, for which the copy has no Automation access.
-- **Last.fm and the Spotify queue.** Not verifiable with this skill. Both need the user's own credentials and an approval in the browser.
+- **Last.fm.** Not verifiable with this skill. It needs the user's own credentials and an approval in the browser.
 
 ## Gotchas
 

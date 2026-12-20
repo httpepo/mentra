@@ -9,7 +9,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The playing app's queue on the music page. When the app shares its queue, as Music does, a queue button beside the output menu lists the songs after the current one. Double-click a song to play it, drag it to move it, or point at it and click its remove button. Right-click it for **Play Now**, **Play Next** and **Remove from Queue**.
-- Spotify's queue, read through the Spotify Web API with a Spotify app you create and connect under **Settings > Music > Spotify Queue**. Double-clicking a queued Spotify song skips forward to it. Spotify says the Web API needs Premium.
 - Last.fm scrobbling with the API key and shared secret of your own Last.fm API account, connected under **Settings > Music > Last.fm**. Mentra sends each song as it starts and scrobbles it after half its length or 4 minutes, from the apps chosen in **Scrobble From**.
 - An **Up Next** card about 10 seconds before a song ends, or before AutoMix starts to mix it into the next one, with the next song and a countdown. **Settings > Overlays** turns it off, and it stays hidden during a Focus mode unless you tick **During Focus**.
 - Badges for **Lossless**, **Hi-Res Lossless** and **Dolby Atmos** songs in Music, and an animation while AutoMix mixes one song into the next.
