@@ -68,7 +68,7 @@ final class IslandWindowController {
         })
         add(NSEvent.addLocalMonitorForEvents(matching: moves.union(.leftMouseUp)) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, !(event.type == .leftMouseDragged && event.window === self.panel) else { return }
+                guard let self, !self.isDraggingFromIsland(event) else { return }
                 self.pointerMoved()
             }
             return event
@@ -94,6 +94,12 @@ final class IslandWindowController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.updateFullscreen() }
             }
         })
+    }
+
+    /// A drag that began on the island, such as a song carried through the queue, holds the island as it is until
+    /// the button comes up, however far past its edge the pointer goes. The button coming up updates the hover again.
+    private func isDraggingFromIsland(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDragged && event.window === panel
     }
 
     private func add(_ monitor: Any?) {

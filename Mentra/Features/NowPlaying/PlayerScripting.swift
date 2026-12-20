@@ -135,8 +135,6 @@ enum PlayerScripting {
         case .togglePlayPause: await run(player, "playpause")
         case .nextTrack: await run(player, "next track")
         case .previousTrack: await run(player, "previous track")
-        case .playItemInPlaybackQueue, .removeFromPlaybackQueue, .reorderPlaybackQueue:
-            return
         }
     }
 

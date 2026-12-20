@@ -3,10 +3,15 @@ import Foundation
 /// Sends commands to the system Now Playing app. Unlike reading the Now Playing state, this works from
 /// Mentra's own process.
 enum MediaRemote {
+    /// A transport command, which every Now Playing app takes.
     enum Command: UInt32 {
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5
+    }
+
+    /// A queue command, which only an app that publishes its queue takes. `send(_:current:)` builds them.
+    private enum QueueCommandCode: UInt32 {
         case removeFromPlaybackQueue = 129
         case reorderPlaybackQueue = 130
         case playItemInPlaybackQueue = 131
@@ -34,16 +39,19 @@ enum MediaRemote {
     private static let setElapsedTime = framework.flatMap { dlsym($0, "MRMediaRemoteSetElapsedTime") }
         .map { unsafeBitCast($0, to: SetElapsedTimeFunction.self) }
 
+    static func send(_ command: Command) {
+        send(command.rawValue)
+    }
+
     /// Returns false when this macOS lacks the function or a key of `options`, so nothing was sent.
-    @discardableResult
-    static func send(_ command: Command, options: [Option: String] = [:]) -> Bool {
+    private static func send(_ code: UInt32, options: [Option: String] = [:]) -> Bool {
         var dictionary: [String: String] = [:]
         for (option, value) in options {
             guard let key = option.key else { return false }
             dictionary[key] = value
         }
         guard let sendCommand else { return false }
-        _ = sendCommand(command.rawValue, dictionary.isEmpty ? nil : dictionary as CFDictionary)
+        _ = sendCommand(code, dictionary.isEmpty ? nil : dictionary as CFDictionary)
         return true
     }
 
@@ -53,12 +61,13 @@ enum MediaRemote {
     static func send(_ command: QueueCommand, current: QueueItemID?) -> Bool {
         switch command {
         case .play(let item):
-            return send(.playItemInPlaybackQueue, options: [.contentItemID: item.raw])
+            return send(QueueCommandCode.playItemInPlaybackQueue.rawValue, options: [.contentItemID: item.raw])
         case .remove(let item):
-            return send(.removeFromPlaybackQueue, options: [.contentItemID: item.raw])
+            return send(QueueCommandCode.removeFromPlaybackQueue.rawValue, options: [.contentItemID: item.raw])
         case .move(let item, let after):
             guard let anchor = after ?? current else { return false }
-            return send(.reorderPlaybackQueue, options: [.contentItemID: item.raw, .insertAfterContentItemID: anchor.raw])
+            return send(QueueCommandCode.reorderPlaybackQueue.rawValue,
+                        options: [.contentItemID: item.raw, .insertAfterContentItemID: anchor.raw])
         }
     }
 
