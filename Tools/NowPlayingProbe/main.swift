@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudioTypes
 import MediaPlayer
 
 // Publishes a silent fake track as the system Now Playing item and prints every remote command it receives,
@@ -125,9 +126,9 @@ final class QueueDataSource: NSObject {
     item.setValue(Float(isPlaying ? 1 : 0), forKey: "playbackRate")
     if let format, let formatClass = NSClassFromString("MPNowPlayingInfoAudioFormat") as? NSObject.Type {
       let (codec, sampleRate, bitDepth, spatial): (UInt32, Double, Int, Bool) = switch format {
-        case "atmos": (0x6563_2D33, 48_000, 0, true)
-        case "hires": (0x616C_6163, 96_000, 24, false)
-        default: (0x616C_6163, 44_100, 16, false)
+        case "atmos": (kAudioFormatEnhancedAC3, 48_000, 0, true)
+        case "hires": (kAudioFormatAppleLossless, 96_000, 24, false)
+        default: (kAudioFormatAppleLossless, 44_100, 16, false)
       }
       let audioFormat = formatClass.init()
       audioFormat.setValue(codec, forKey: "codec")

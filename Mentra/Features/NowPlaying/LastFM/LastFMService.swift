@@ -155,8 +155,11 @@ final class LastFMService {
         } catch let failure as LastFMFailure {
             lastFMLog.error("Connecting failed: \(failure.message, privacy: .public)")
             return .failed(failure.message)
-        } catch {
+        } catch is CancellationError {
             return .notConnected
+        } catch {
+            lastFMLog.error("Connecting failed: \(String(describing: error), privacy: .public)")
+            return .failed(error.localizedDescription)
         }
     }
 

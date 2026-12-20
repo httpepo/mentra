@@ -55,9 +55,10 @@ struct ScrobbleTracker {
     /// happened since the last call, in order. Feeding the same playback again returns nothing.
     mutating func observe(_ playback: Playback, at date: Date, uptime: TimeInterval) -> [ScrobbleEvent] {
         var events: [ScrobbleEvent] = []
-        if let scrobble = play?.listen(until: uptime) { events.append(scrobble) }
+        play?.advance(to: uptime)
+        if let scrobble = play?.scrobbleIfDue() { events.append(scrobble) }
         guard let track = playback.track, let song = ScrobbleTrack(track) else {
-            play?.rate = 0
+            play?.pause()
             return events
         }
         let position = playback.position(at: date)
@@ -71,7 +72,7 @@ struct ScrobbleTracker {
             play.progress = .listening(startedAt: date.addingTimeInterval(-position / rate), listened: 0)
             events.append(.nowPlaying(song))
         }
-        if let scrobble = play.listen(until: uptime) { events.append(scrobble) }
+        if let scrobble = play.scrobbleIfDue() { events.append(scrobble) }
         self.play = play
         return events
     }
@@ -95,19 +96,28 @@ struct ScrobbleTracker {
         /// The system uptime at the latest observation.
         var uptime: TimeInterval
 
-        /// Adds the time played since the latest observation and moves the position on. Returns the scrobble the
-        /// first time the play has lasted long enough.
-        mutating func listen(until uptime: TimeInterval) -> ScrobbleEvent? {
+        /// Adds the time played since the latest observation and moves the position on.
+        mutating func advance(to uptime: TimeInterval) {
             let played = max(uptime - self.uptime, 0) * rate
             self.uptime = uptime
             position = min(position + played, song.duration ?? .infinity)
-            guard case .listening(let startedAt, let listened) = progress else { return nil }
-            guard let needed = song.scrobbleAfter, listened + played >= needed else {
+            if case .listening(let startedAt, let listened) = progress {
                 progress = .listening(startedAt: startedAt, listened: listened + played)
-                return nil
             }
+        }
+
+        /// The scrobble, the first time the play has lasted long enough. A length that became known late can make
+        /// it due without more time played.
+        mutating func scrobbleIfDue() -> ScrobbleEvent? {
+            guard case .listening(let startedAt, let listened) = progress, let needed = song.scrobbleAfter,
+                  listened >= needed else { return nil }
             progress = .scrobbled
             return .scrobble(song, startedAt: startedAt)
+        }
+
+        /// Stops counting time while nothing that can scrobble shows, keeping the play in case its song shows again.
+        mutating func pause() {
+            rate = 0
         }
 
         /// Whether `song` at `position` is this play going on: the same song, not jumped back to its beginning.

@@ -20,7 +20,7 @@ struct Track: Equatable {
     var itemID: QueueItemID?
     /// Nil for AAC, and for apps that report no format.
     var quality: AudioQuality?
-    /// Nil when the app reports no mix into the next song.
+    /// Nil when the app reports no transition into the next song.
     var transition: SongTransition?
     var isInTransition: Bool
 
@@ -28,8 +28,8 @@ struct Track: Equatable {
         SongKey(title: title, artist: artist, album: album, duration: Int((duration ?? 0).rounded()))
     }
 
-    /// The moment the song hands over to the next one, in seconds into it: the transition's start when the app mixes
-    /// it into the next song, else its end. Nil when its length is unknown.
+    /// The moment the song hands over to the next one, in seconds into it: the start of its transition into the next
+    /// song, else its end. Nil when the app reports neither.
     var handoverTime: TimeInterval? {
         transition?.start ?? duration
     }
@@ -129,7 +129,8 @@ enum AudioQuality: Equatable {
     }
 }
 
-/// When the playing app mixes this song into the next one, in seconds into this song.
+/// When the playing app moves from this song to the next one, in seconds into this song: a mix both are heard in,
+/// or a trim of the silence between them.
 struct SongTransition: Equatable {
     var start: TimeInterval
     var end: TimeInterval

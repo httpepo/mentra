@@ -11,7 +11,7 @@
 //   bundleIdentifier, pid     the source app
 //   artworkData               base64, with artworkMimeType
 //   contentItemID             the song's item in the app's playback queue
-//   inTransition              true while the app mixes the song into the next one
+//   inTransition              true while the app moves from the song to the next one (a mix or a silence trim)
 //   audioFormat               {codec, sampleRate, bitDepth, spatialized, multiChannel, tier} of the song as it
 //                             plays, with codec as the FourCC's text, such as "alac" or "qaac"
 //   transition                {start, end, style}: when the app mixes the song into the next one, in seconds
