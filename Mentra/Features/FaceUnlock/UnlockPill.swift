@@ -96,7 +96,7 @@ final class UnlockPillController {
     private func makePanel() -> NSPanel {
         let panel = PillPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        let host = IslandHostingView(rootView: PillRoot(model: model, onClick: onClick))
+        let host = PillHostingView(rootView: PillRoot(model: model, onClick: onClick))
         host.sizingOptions = []
         panel.contentView = host
         return panel
@@ -120,6 +120,10 @@ private final class PillPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+private final class PillHostingView: NSHostingView<PillRoot> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 @MainActor

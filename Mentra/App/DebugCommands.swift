@@ -8,9 +8,12 @@ import SwiftUI
 ///
 ///     snapshot /path/out.png     render the first island as it is now
 ///     post volume|brightness|power|airPods|focus
-///     expand | collapse | hover on|off | page nowPlaying|weather|agent | dismiss
+///     expand | collapse | hover on|off | page nowPlaying|weather|agent|shelf | dismiss
 ///     state /path/log.txt         append the first island's state
 ///     agent working|needsYou|done|end   drive a sample Claude Code session
+///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
+///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
+///     shelf clear                 empty the shelf
 ///     lockcard on|off             show the lock-screen card as an ordinary window, where it would sit
 ///     artwork                     run the Apple Music access check, as opening Music settings does
 ///     lookup DIR|title|artist|album|seconds   look one song up for motion artwork; Apple's answers go in DIR
@@ -48,6 +51,19 @@ final class DebugCommands {
         case "hover": model?.hoverChanged(argument == "on")
         case "page": if let page = IslandPage(rawValue: argument) { model?.page = page }
         case "agent": hub.agent.preview(Self.agentEvents(argument))
+        case "drag":
+            if argument == "end" {
+                model?.fileDragEnded()
+            } else if let zone = DropZone(rawValue: argument) {
+                model?.fileDragMoved(over: zone)
+            }
+        case "drop":
+            let fields = argument.split(separator: " ", maxSplits: 1).map(String.init)
+            guard fields.count == 2, let zone = DropZone(rawValue: fields[0]) else {
+                return NSLog("Mentra debug: drop needs shelf|airDrop PATH[|PATH…]")
+            }
+            model?.filesDropped(fields[1].split(separator: "|").map { URL(fileURLWithPath: String($0)) }, on: zone)
+        case "shelf": if argument == "clear" { hub.shelf.removeAll() }
         case "lockcard": hub.lockScreen.previewCard(on: argument == "off" ? nil : NSScreen.screens.first)
         case "artwork": hub.nowPlaying.animatedArtwork.checkAccessIfNeeded()
         case "lookup":
@@ -61,7 +77,7 @@ final class DebugCommands {
             guard fields.count == 2 else { return NSLog("Mentra debug: fetch needs FILE|PATH") }
             hub.nowPlaying.animatedArtwork.debugFetch(fields[1], writingTo: URL(fileURLWithPath: fields[0]))
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive)\n" } ?? "no island\n"
+            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count)\n" } ?? "no island\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)

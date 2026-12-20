@@ -2,7 +2,7 @@ import AppKit
 import Observation
 
 enum IslandPage: String, CaseIterable, Identifiable {
-    case nowPlaying, weather, agent
+    case nowPlaying, weather, agent, shelf
     var id: Self { self }
 
     var title: String {
@@ -10,12 +10,13 @@ enum IslandPage: String, CaseIterable, Identifiable {
         case .nowPlaying: "Now Playing"
         case .weather: "Weather"
         case .agent: "Agents"
+        case .shelf: "Shelf"
         }
     }
 }
 
 /// One island window's state. What it shows is derived, never stored twice:
-/// the user's intent (hovering, expanded, page) plus the shared hub decide `presentation`.
+/// the user's intent (hovering, expanded, page, a file drag over the island) plus the shared hub decide `presentation`.
 @MainActor
 @Observable
 final class IslandModel {
@@ -24,6 +25,7 @@ final class IslandModel {
         case overlay(Overlay)
         case activity(LiveActivity)
         case expanded(IslandPage)
+        case dropping(DropZone)
 
         /// Content with the same identity updates in place; a new identity cross-fades.
         var contentID: String {
@@ -32,6 +34,7 @@ final class IslandModel {
             case .overlay(let overlay): "overlay.\(overlay.kind.rawValue)"
             case .activity(let activity): "activity.\(activity)"
             case .expanded(let page): "expanded.\(page.rawValue)"
+            case .dropping: "dropping"
             }
         }
     }
@@ -40,6 +43,7 @@ final class IslandModel {
     var metrics: NotchMetrics
     private(set) var isHovering = false
     private(set) var isExpanded = false
+    private(set) var dropZone: DropZone?
     var page: IslandPage = .nowPlaying
 
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
@@ -50,6 +54,7 @@ final class IslandModel {
     }
 
     var presentation: Presentation {
+        if let dropZone { return .dropping(dropZone) }
         if isExpanded { return .expanded(pages.contains(page) ? page : .nowPlaying) }
         if let overlay = hub.overlays.current { return .overlay(overlay) }
         if let activity = hub.primaryActivity { return .activity(activity) }
@@ -61,14 +66,24 @@ final class IslandModel {
         case .idle: .notch
         case .overlay(let overlay): overlay.kind.islandSize
         case .activity: .compact
-        case .expanded: .expanded
+        case .expanded, .dropping: .expanded
         }
+    }
+
+    /// Extends above the screen edge so the very top row of pixels counts.
+    func interactiveRect(on screenFrame: CGRect) -> CGRect {
+        let body = metrics.size(for: islandSize)
+        var rect = CGRect(x: screenFrame.midX - body.width / 2, y: screenFrame.maxY - body.height,
+                          width: body.width, height: body.height + 8)
+        if islandSize == .notch { rect = rect.insetBy(dx: -10, dy: -6) }
+        return rect
     }
 
     var pages: [IslandPage] {
         var pages: [IslandPage] = [.nowPlaying]
         if hub.weather.config.isEnabled { pages.append(.weather) }
         if hub.agent.hasSessions { pages.append(.agent) }
+        if hub.shelf.hasItems { pages.append(.shelf) }
         return pages
     }
 
@@ -77,12 +92,13 @@ final class IslandModel {
     func hoverChanged(_ hovering: Bool) {
         guard hovering != isHovering else { return }
         isHovering = hovering
+        if !hovering { fileDragEnded() }
         hoverTask?.cancel()
         guard Prefs.get(Prefs.expandOnHover) else { return }
         if hovering, !isExpanded {
             hoverTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(250))
-                guard let self, !Task.isCancelled, self.isHovering else { return }
+                guard let self, !Task.isCancelled, self.isHovering, self.dropZone == nil else { return }
                 self.expand()
             }
         } else if !hovering, isExpanded {
@@ -98,9 +114,10 @@ final class IslandModel {
         if isExpanded { collapse() } else { expand() }
     }
 
-    func expand() {
+    func expand(on page: IslandPage? = nil) {
+        if let page { self.page = page }
         guard !isExpanded else { return }
-        if hub.primaryActivity == .agent { page = .agent }
+        if page == nil, hub.primaryActivity == .agent { self.page = .agent }
         isExpanded = true
         if Prefs.get(Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -119,6 +136,32 @@ final class IslandModel {
         page = pages[(index + step + pages.count) % pages.count]
         if Prefs.get(Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+
+    func fileDragMoved(over zone: DropZone) {
+        guard zone != dropZone else { return }
+        let feedback: NSHapticFeedbackManager.FeedbackPattern = dropZone == nil ? .levelChange : .alignment
+        dropZone = zone
+        if Prefs.get(Prefs.haptics) {
+            NSHapticFeedbackManager.defaultPerformer.perform(feedback, performanceTime: .now)
+        }
+    }
+
+    func fileDragEnded() {
+        dropZone = nil
+    }
+
+    func filesDropped(_ urls: [URL], on zone: DropZone) {
+        dropZone = nil
+        guard !urls.isEmpty else { return }
+        switch zone {
+        case .shelf:
+            hub.shelf.add(urls)
+            expand(on: .shelf)
+        case .airDrop:
+            hub.shelf.airDrop(urls)
+            collapse()
         }
     }
 }

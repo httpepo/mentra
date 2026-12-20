@@ -15,6 +15,7 @@ struct ExpandedView: View {
                 case .nowPlaying: NowPlayingPage(service: model.hub.nowPlaying)
                 case .weather: WeatherPage(service: model.hub.weather)
                 case .agent: AgentPage(service: model.hub.agent)
+                case .shelf: ShelfPage(service: model.hub.shelf)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

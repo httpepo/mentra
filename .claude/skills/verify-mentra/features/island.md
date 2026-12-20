@@ -7,7 +7,7 @@ The island is the black shape over the notch. It matches the notch when nothing 
 - `island-window` places one panel at the top center of the chosen display, above the menu bar.
 - `island-idle` draws a notch-sized shape when nothing is showing.
 - `island-open` opens on hover after a short delay, or on click with Expand on Hover off, and closes when the pointer leaves or on a second click.
-- `island-pages` shows Now Playing, plus Weather while the weather page is on, plus Agents while a session is listed, with the page title and one dot per page in the header.
+- `island-pages` shows Now Playing, plus Weather while the weather page is on, plus Agents while a session is listed, plus Shelf while it holds files, with the page title and one dot per page in the header.
 - `island-page-fallback` shows Now Playing when the selected page is not available.
 - `island-badge` shows an overlay as a header badge while the island is open.
 

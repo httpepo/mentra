@@ -24,7 +24,60 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Lets the first click on the island act immediately instead of only focusing the window.
-final class IslandHostingView<Content: View>: NSHostingView<Content> {
+final class IslandHostingView: NSHostingView<IslandView> {
+    private let model: IslandModel
+
+    init(model: IslandModel) {
+        self.model = model
+        super.init(rootView: IslandView(model: model))
+        registerForDraggedTypes([.fileURL])
+    }
+
+    @available(*, unavailable)
+    required init(rootView: IslandView) { fatalError() }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard let zone = zone(for: sender) else {
+            model.fileDragEnded()
+            return []
+        }
+        model.fileDragMoved(over: zone)
+        return .copy
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        model.fileDragEnded()
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        model.fileDragEnded()
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let zone = zone(for: sender) else { return false }
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileURLsOnly) as? [URL] ?? []
+        model.filesDropped(urls, on: zone)
+        return !urls.isEmpty
+    }
+
+    private static let fileURLsOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    private func zone(for drag: any NSDraggingInfo) -> DropZone? {
+        guard let window, let screen = window.screen else { return nil }
+        let island = model.interactiveRect(on: screen.frame)
+        let location = window.convertPoint(toScreen: drag.draggingLocation)
+        let fromAnotherApp = drag.draggingSource == nil
+        let carriesFiles = drag.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: Self.fileURLsOnly)
+        guard Prefs.get(Prefs.shelfAcceptsDrops), fromAnotherApp, carriesFiles, island.contains(location) else { return nil }
+        return DropZone.at(x: location.x - island.minX, width: island.width)
+    }
 }

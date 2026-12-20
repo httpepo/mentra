@@ -18,7 +18,7 @@ final class IslandWindowController {
     init(screen: NSScreen, hub: Hub) {
         displayID = screen.displayID
         model = IslandModel(hub: hub, metrics: NotchMetrics(screen: screen))
-        let host = IslandHostingView(rootView: IslandView(model: model))
+        let host = IslandHostingView(model: model)
         host.sizingOptions = []
         panel.contentView = host
         place(on: screen)
@@ -50,16 +50,6 @@ final class IslandWindowController {
     }
 
     // MARK: Pointer
-
-    /// The island's current shape in screen coordinates, extended above the screen edge so the very
-    /// top row of pixels counts. The closed notch gets a forgiving margin.
-    private var interactiveRect: CGRect {
-        let body = model.metrics.size(for: model.islandSize)
-        var rect = CGRect(x: screenFrame.midX - body.width / 2, y: screenFrame.maxY - body.height,
-                          width: body.width, height: body.height + 8)
-        if model.islandSize == .notch { rect = rect.insetBy(dx: -10, dy: -6) }
-        return rect
-    }
 
     private func startTracking() {
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
@@ -95,13 +85,13 @@ final class IslandWindowController {
 
     private func pointerMoved() {
         guard !isHiddenForFullscreen else { return }
-        let inside = interactiveRect.contains(NSEvent.mouseLocation)
+        let inside = model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         model.hoverChanged(inside)
     }
 
     private func clickedElsewhere() {
-        guard model.isExpanded, !interactiveRect.contains(NSEvent.mouseLocation) else { return }
+        guard model.isExpanded, !model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation) else { return }
         model.collapse()
     }
 

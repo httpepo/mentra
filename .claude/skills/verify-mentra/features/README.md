@@ -44,6 +44,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 - [Now Playing](./now-playing.md): the music island and the Now Playing page, driven by the fake probe track.
 - [Agents](./agents.md): Claude Code sessions through Mentra's own hook script, from prompt to session end.
 - [Weather](./weather.md): the weather page for a seeded city, the forecast cache, units and layout.
+- [Shelf and AirDrop](./shelf.md): the drop zones that open when files are dragged to the notch, the Shelf page, and AirDrop.
 
 ## Not mapped yet
 
