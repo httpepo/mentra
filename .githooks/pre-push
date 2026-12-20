@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rejects pushing a branch that still has the random name of its Claude Code worktree (Tools/check-branch-name.sh).
+# Rejects pushing a branch that is not main or <type>/<what-it-changes>, such as feat/shelf-airdrop (Tools/check-branch-name.sh).
 # Turn it on once per clone: git config core.hooksPath .githooks
 root=$(git rev-parse --show-toplevel) || exit 1
 status=0
