@@ -23,8 +23,9 @@ final class OverlayCenter {
         }
         current = overlay
         dismissTask?.cancel()
+        let lifetime = overlay.lifetime(postedAt: .now)
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(kind.duration))
+            try? await Task.sleep(for: .seconds(lifetime))
             guard !Task.isCancelled else { return }
             self?.current = nil
         }
@@ -33,5 +34,12 @@ final class OverlayCenter {
     func dismiss() {
         dismissTask?.cancel()
         current = nil
+    }
+
+    /// Dismisses the current overlay only if it is of `kind`, so a feature can take back its own overlay without
+    /// cutting short another's.
+    func dismiss(_ kind: Overlay.Kind) {
+        guard current?.kind == kind else { return }
+        dismiss()
     }
 }

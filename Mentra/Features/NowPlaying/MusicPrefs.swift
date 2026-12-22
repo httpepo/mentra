@@ -78,6 +78,8 @@ extension Prefs {
     static let musicSource = PrefKey("music.source", MusicSource.auto)
     static let collapseOnPause = PrefKey("music.collapseOnPause", PauseCollapse.thirtySeconds)
     static let musicLeftButton = PrefKey("music.leftButton", LeftButton.shuffle)
+    /// The app the island opens when it cannot tell which app plays, and from Nothing Playing.
+    static let defaultPlayer = PrefKey("music.defaultPlayer", ScriptablePlayer.music)
     static let matchSongColor = PrefKey("music.matchSongColor", true)
     static let showLyrics = PrefKey("music.showLyrics", true)
     static let animatedArtwork = PrefKey("music.animatedArtwork", true)

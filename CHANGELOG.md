@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The playing app's queue on the music page. When the app shares its queue, as Music does, a queue button beside the output menu lists the songs after the current one. Double-click a song to play it, drag it to move it, or point at it and click its remove button. Right-click it for **Play Now**, **Play Next** and **Remove from Queue**.
+- Last.fm scrobbling with the API key and shared secret of your own Last.fm API account, connected under **Settings > Music > Last.fm**. Mentra sends each song as it starts and scrobbles it after half its length or 4 minutes, from the apps chosen in **Scrobble From**.
+- An **Up Next** card about 10 seconds before a song ends, or before AutoMix starts to mix it into the next one, with the next song and a countdown. **Settings > Overlays** turns it off, and it stays hidden during a Focus mode unless you tick **During Focus**.
+- Badges for **Lossless**, **Hi-Res Lossless** and **Dolby Atmos** songs in Music, and an animation while AutoMix mixes one song into the next.
+- Keyboard shortcuts while the open island shows the music page. Space plays or pauses, Command with the arrow keys skips songs and changes the volume, and Esc leaves the queue, then closes the island. The island takes keyboard focus without bringing Mentra to the front. **Settings > Music > Keyboard Shortcuts** changes each shortcut, or turns them all off.
+- A click on the artwork that opens the app that plays the song. When Mentra can't tell which app that is, it opens the **Default Music App** chosen under **Settings > Music**, as does a new button on the empty music page.
+- Every option of the playing app on a right-click of the left button: **Shuffle**, the repeat modes and **Favorite**, then the choice of button.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

@@ -9,6 +9,13 @@ protocol OverlayPayload: Equatable {
     var title: String { get }
     /// A 0...1 value to draw as a bar, or nil when the event has nothing to measure.
     var meter: Double? { get }
+    /// When the event is over, for a payload that knows, such as the handover an Up Next preview counts down to.
+    /// The overlay leaves then if its kind's duration runs longer.
+    var endsAt: Date? { get }
+}
+
+extension OverlayPayload {
+    var endsAt: Date? { nil }
 }
 
 /// A transient event the island shows for a moment and then dismisses on its own.
@@ -19,9 +26,10 @@ enum Overlay: Equatable {
     case power(PowerEvent)
     case airPods(AirPodsEvent)
     case focus(FocusEvent)
+    case upNext(UpNextPreview)
 
     enum Kind: String, CaseIterable, Identifiable {
-        case volume, brightness, power, airPods, focus
+        case volume, brightness, power, airPods, focus, upNext
         var id: Self { self }
     }
 
@@ -32,6 +40,7 @@ enum Overlay: Equatable {
         case .power: .power
         case .airPods: .airPods
         case .focus: .focus
+        case .upNext: .upNext
         }
     }
 
@@ -42,7 +51,13 @@ enum Overlay: Equatable {
         case .power(let event): event
         case .airPods(let event): event
         case .focus(let event): event
+        case .upNext(let preview): preview
         }
+    }
+
+    /// Seconds the overlay stays when posted at `now`: its kind's duration, or less when its payload ends sooner.
+    func lifetime(postedAt now: Date) -> TimeInterval {
+        min(kind.duration, payload.endsAt.map { max($0.timeIntervalSince(now), 0) } ?? .infinity)
     }
 }
 
@@ -54,6 +69,7 @@ extension Overlay.Kind {
         case .power: "Battery"
         case .airPods: "AirPods"
         case .focus: "Focus"
+        case .upNext: "Up Next"
         }
     }
 
@@ -64,6 +80,7 @@ extension Overlay.Kind {
         case .power: "battery.100percent.bolt"
         case .airPods: "airpods.pro"
         case .focus: "moon.fill"
+        case .upNext: UpNextPreview.symbol
         }
     }
 
@@ -73,13 +90,14 @@ extension Overlay.Kind {
         case .volume, .brightness: 1.6
         case .power, .focus: 2.6
         case .airPods: 4.0
+        case .upNext: UpNextPreview.lead
         }
     }
 
     /// How big the island grows to show this kind.
     var islandSize: IslandSize {
         switch self {
-        case .airPods: .medium
+        case .airPods, .upNext: .medium
         case .volume, .brightness, .power, .focus: .hud
         }
     }
@@ -88,7 +106,7 @@ extension Overlay.Kind {
     var showsDuringFocusByDefault: Bool {
         switch self {
         case .volume, .brightness, .focus: true
-        case .power, .airPods: false
+        case .power, .airPods, .upNext: false
         }
     }
 }
@@ -104,8 +122,9 @@ extension Prefs {
 }
 
 extension Overlay {
-    /// One example of every overlay, for the Debug menu's previews.
-    static let samples: [Overlay] = [
-        .volume(.sample), .brightness(.sample), .power(.sample), .airPods(.sample), .focus(.sample),
-    ]
+    /// One example of every overlay, for the Debug menu's previews. Made on each read, so the Up Next sample
+    /// counts down from that moment.
+    static var samples: [Overlay] {
+        [.volume(.sample), .brightness(.sample), .power(.sample), .airPods(.sample), .focus(.sample), .upNext(.sample)]
+    }
 }

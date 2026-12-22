@@ -61,6 +61,11 @@ final class HUDService {
 
     // MARK: Volume
 
+    /// Moves the volume one step and shows it, as a volume key does.
+    func stepVolume(_ direction: StepDirection) {
+        changeVolume(direction == .up ? .up : .down, fine: false)
+    }
+
     private func changeVolume(_ action: VolumeAction, fine: Bool) {
         guard let device = OutputVolume.defaultDevice(), let current = OutputVolume.state(of: device) else { return }
         let next = current.after(action, fine: fine)

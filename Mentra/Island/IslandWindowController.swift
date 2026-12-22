@@ -1,14 +1,20 @@
 import AppKit
+import Observation
 import SwiftUI
 
 /// Places one island window on one screen and decides, from the pointer position, whether the island
 /// is hovered and whether the window should take mouse events at all. Outside the island's current
 /// shape the window ignores the mouse, so clicks reach the menu bar and apps underneath.
+/// While the open island shows the player, it also takes keyboard focus for the player's shortcuts.
 @MainActor
 final class IslandWindowController {
     let displayID: CGDirectDisplayID
     let model: IslandModel
     private let panel = IslandPanel()
+    /// Holds keyboard focus while the player shortcuts apply: a second panel, 1 pt and clear, that ignores the mouse.
+    /// The island panel cannot give focus back without leaving the screen. Ordering the sink out hands focus back
+    /// to the app in front, which stayed the active app throughout.
+    private let keySink = IslandPanel()
     private var screenFrame: CGRect = .zero
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
@@ -25,6 +31,7 @@ final class IslandWindowController {
         panel.orderFrontRegardless()
         startTracking()
         updateFullscreen()
+        followKeyFocus()
     }
 
     /// Re-reads geometry and window preferences. Safe to call any time.
@@ -37,8 +44,10 @@ final class IslandWindowController {
         let canvas = model.metrics.canvas
         panel.setFrame(NSRect(x: screen.frame.midX - canvas.width / 2, y: screen.frame.maxY - canvas.height,
                               width: canvas.width, height: canvas.height), display: true)
+        keySink.setFrame(NSRect(x: screen.frame.midX, y: screen.frame.maxY - 1, width: 1, height: 1), display: false)
         panel.sharingType = Prefs.get(Prefs.hideFromScreenCapture) ? .none : .readOnly
         updateFullscreen()
+        updateKeyFocus()
     }
 
     func close() {
@@ -46,6 +55,7 @@ final class IslandWindowController {
         monitors.removeAll()
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
+        keySink.orderOut(nil)
         panel.orderOut(nil)
     }
 
@@ -56,8 +66,11 @@ final class IslandWindowController {
         add(NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in
             MainActor.assumeIsolated { self?.pointerMoved() }
         })
-        add(NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
-            MainActor.assumeIsolated { self?.pointerMoved() }
+        add(NSEvent.addLocalMonitorForEvents(matching: moves.union(.leftMouseUp)) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, !self.isDraggingFromIsland(event) else { return }
+                self.pointerMoved()
+            }
             return event
         })
         add(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -66,6 +79,10 @@ final class IslandWindowController {
         add(NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             MainActor.assumeIsolated { self?.scrolled(event) }
             return event
+        })
+        add(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let consumed = MainActor.assumeIsolated { self?.keyPressed(event) ?? false }
+            return consumed ? nil : event
         })
 
         let center = NSWorkspace.shared.notificationCenter
@@ -77,6 +94,12 @@ final class IslandWindowController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.updateFullscreen() }
             }
         })
+    }
+
+    /// A drag that began on the island, such as a song carried through the queue, holds the island as it is until
+    /// the button comes up, however far past its edge the pointer goes. The button coming up updates the hover again.
+    private func isDraggingFromIsland(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDragged && event.window === panel
     }
 
     private func add(_ monitor: Any?) {
@@ -108,6 +131,44 @@ final class IslandWindowController {
         }
     }
 
+    // MARK: Keyboard
+
+    /// The player shortcuts apply while the open island shows the player, unless the user turned them off.
+    private var takesKeys: Bool {
+        model.presentation == .expanded(.nowPlaying) && Prefs.get(Prefs.playerShortcutsEnabled)
+    }
+
+    /// Follows what the island shows, arming itself again after every change. Turning the shortcuts on or off
+    /// reaches `updateKeyFocus` through `place(on:)`.
+    private func followKeyFocus() {
+        withObservationTracking {
+            _ = model.presentation
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followKeyFocus() }
+        }
+        updateKeyFocus()
+    }
+
+    /// Orders the sink in and makes it key when the shortcuts start to apply, and orders it out when they stop.
+    /// Neither step activates Mentra. A click that gives another window focus in between keeps it.
+    private func updateKeyFocus() {
+        if takesKeys {
+            if !keySink.isVisible { keySink.makeKeyAndOrderFront(nil) }
+        } else if keySink.isVisible {
+            keySink.orderOut(nil)
+        }
+    }
+
+    /// Every key pressed while the sink or the island is key belongs to the island and goes no further, so a key
+    /// equivalent such as Command-Q never reaches Mentra's menu. Returns whether the island consumed `event`.
+    private func keyPressed(_ event: NSEvent) -> Bool {
+        guard event.window === keySink || event.window === panel else { return false }
+        if takesKeys, let action = PlayerAction.bound(to: event), action.repeatsWhenHeld || !event.isARepeat {
+            action.perform(on: model)
+        }
+        return true
+    }
+
     // MARK: Full screen
 
     private func updateFullscreen() {
@@ -123,6 +184,13 @@ final class IslandWindowController {
         }
     }
 }
+
+#if DEBUG
+extension IslandWindowController {
+    /// Debug builds only: whether the sink is the key window, as AppKit reports it.
+    var hasKeyFocus: Bool { keySink.isKeyWindow }
+}
+#endif
 
 /// Turns a two-finger horizontal swipe into one page step: -1 (swipe right) or +1 (swipe left).
 struct SwipeTracker {

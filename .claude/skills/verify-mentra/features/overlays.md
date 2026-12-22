@@ -1,6 +1,6 @@
 # Overlays
 
-Overlays are short events that grow the island for a moment: volume, brightness, battery, AirPods and Focus. A newer overlay replaces the one showing, and each one closes on its own (volume and brightness after 1.6 s, battery and Focus after 2.6 s, AirPods after 4 s), returning the island to what it showed before.
+Overlays are short events that grow the island for a moment: volume, brightness, battery, AirPods and Focus. A newer overlay replaces the one showing, and each one closes on its own (volume and brightness after 1.6 s, battery and Focus after 2.6 s, AirPods after 4 s), returning the island to what it showed before. The Up Next card is an overlay too, and [now-playing.md](./now-playing.md) covers it.
 
 ## Sub-features
 

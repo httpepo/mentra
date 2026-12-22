@@ -10,7 +10,7 @@ final class IslandManager {
         self.hub = hub
     }
 
-    var models: [IslandModel] { controllers.values.map(\.model) }
+    var windowControllers: [IslandWindowController] { Array(controllers.values) }
 
     /// Converges the windows to the current screens and preferences. Safe to call repeatedly.
     func rebuild() {

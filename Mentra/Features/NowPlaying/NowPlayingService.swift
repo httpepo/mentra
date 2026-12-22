@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// Follows the system Now Playing state through MentraBridge and controls the app that plays.
@@ -11,16 +11,32 @@ final class NowPlayingService {
     private(set) var lyrics: [SongKey: LyricsLookup] = [:]
     /// Shuffle, repeat and favorite of the playing app, read while the expanded island shows it.
     private(set) var modes: PlayerModes?
+    /// The songs after the one shown, as the bridge reports them. Nil when the shown song's app shares no queue.
+    private(set) var upNext: UpNext?
     let outputs = AudioOutputs()
     let animatedArtwork = AnimatedArtwork()
+    /// Where the Up Next preview is posted.
+    @ObservationIgnored private let overlays: OverlayCenter
 
     /// The bridge's latest report, before the Source preference filters it.
     @ObservationIgnored private var latest: Report = .nothing
     @ObservationIgnored private var settings = MusicSettings.current
     @ObservationIgnored private var bridge: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
+    /// Posts the Up Next preview when its time comes.
+    @ObservationIgnored private var upNextPost: Task<Void, Never>?
+    /// The song whose Up Next preview was posted, so the preview shows once per song.
+    @ObservationIgnored private var previewedSong: SongKey?
     @ObservationIgnored private var lyricsInFlight: Set<SongKey> = []
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+    #if DEBUG
+    /// Edits that debug commands made to a song, by name, applied to each of its reports until the song changes.
+    @ObservationIgnored private var debugEdits: (song: SongKey, edits: [String: (inout Track) -> Void])?
+    #endif
+
+    init(overlays: OverlayCenter) {
+        self.overlays = overlays
+    }
 
     /// Non-nil while music should hold the compact island open.
     var activity: ActivityCandidate? { playback.activity }
@@ -28,6 +44,12 @@ final class NowPlayingService {
     /// The playing app when Mentra can script it.
     var scriptablePlayer: ScriptablePlayer? {
         playback.track?.bundleID.flatMap(ScriptablePlayer.init(rawValue:))
+    }
+
+    /// The bundle ID of the app that plays the shown song, or of the default music app when no song shows or its app
+    /// is unknown.
+    var playerApp: String {
+        playback.track?.bundleID ?? Prefs.get(Prefs.defaultPlayer).rawValue
     }
 
     func start() {
@@ -39,11 +61,9 @@ final class NowPlayingService {
         }
         bridge = Task { [weak self] in
             for await report in NowPlayingBridge.reports() {
-                self?.latest = report
-                self?.update()
+                self?.receive(report)
             }
-            self?.latest = .nothing
-            self?.update()
+            self?.receive(.nothing)
         }
     }
 
@@ -52,6 +72,14 @@ final class NowPlayingService {
     func togglePlayPause() { perform(.togglePlayPause) }
     func nextTrack() { perform(.nextTrack) }
     func previousTrack() { perform(.previousTrack) }
+
+    /// Brings `playerApp` to the front, launching it if it is not running.
+    func openPlayerApp() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: playerApp) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    }
 
     /// Moves the song to `position` and shows it there at once, before the app reports back.
     func seek(to position: TimeInterval) {
@@ -64,23 +92,42 @@ final class NowPlayingService {
         }
     }
 
+    /// Plays, removes or moves a queued song. Shows the result at once (`UpNext.applying`) and sends it to the app.
+    func perform(_ command: QueueCommand) {
+        guard let shown = shownQueue, shown.abilities.contains(command.ability),
+              MediaRemote.send(command, current: playback.track?.itemID) else { return }
+        latest = latest.applying(command)
+        update()
+    }
+
     func performLeftButton(_ button: LeftButton) {
-        guard let player = scriptablePlayer else { return }
-        Task {
+        changeModes { player in
             switch button {
             case .heart: await PlayerScripting.toggleFavorite(of: player)
             case .shuffle: await PlayerScripting.toggleShuffle(of: player)
             case .repeatMode: await PlayerScripting.cycleRepeat(of: player)
             case .hidden: return
             }
-            await refreshModes()
         }
     }
+
+    func setShuffle(_ isOn: Bool) { changeModes { await PlayerScripting.setShuffle(isOn, of: $0) } }
+    func setRepeat(_ mode: RepeatMode) { changeModes { await PlayerScripting.setRepeat(mode, of: $0) } }
+    func setFavorite(_ isOn: Bool) { changeModes { await PlayerScripting.setFavorite(isOn, of: $0) } }
 
     func refreshModes() async {
         guard Prefs.get(Prefs.musicLeftButton) != .hidden, let player = scriptablePlayer else { return }
         let modes = await PlayerScripting.modes(of: player)
         if modes != self.modes { self.modes = modes }
+    }
+
+    /// Runs `change` on the playing app when Mentra can script it, then reads the app's modes again.
+    private func changeModes(_ change: @escaping (ScriptablePlayer) async -> Void) {
+        guard let player = scriptablePlayer else { return }
+        Task {
+            await change(player)
+            await refreshModes()
+        }
     }
 
     /// Commands go to the Now Playing app. Under the Spotify or Music source another app can hold Now Playing
@@ -98,10 +145,30 @@ final class NowPlayingService {
         return ScriptablePlayer(rawValue: shown)
     }
 
+    /// The queue of the song the island shows. The bridge's queue belongs to the latest report, so it counts only
+    /// while that report's song is the one shown.
+    private var shownQueue: UpNext? {
+        guard let track = playback.track, latest.track == track else { return nil }
+        return latest.upNext
+    }
+
     // MARK: State
 
-    /// Re-derives `playback` from the latest report, the preferences and the time. Running it again with
-    /// nothing new changes nothing.
+    /// Takes a report from the bridge, with the debug edits for its song in Debug builds, and derives the state again.
+    private func receive(_ report: Report) {
+        latest = report
+        #if DEBUG
+        if let debugEdits, report.track?.key == debugEdits.song {
+            latest = report.editingTrack { track in debugEdits.edits.values.forEach { $0(&track) } }
+        } else {
+            debugEdits = nil
+        }
+        #endif
+        update()
+    }
+
+    /// Re-derives `playback` and `upNext` from the latest report, the preferences and the time.
+    /// Running it again with nothing new changes nothing.
     private func update() {
         let now = Date()
         var next = playback
@@ -113,7 +180,10 @@ final class NowPlayingService {
         next = next.expired(at: now, linger: settings.collapse.linger)
         let songChanged = next.track?.key != playback.track?.key
         if next != playback { playback = next }
+        let queue = shownQueue
+        if queue != upNext { upNext = queue }
         scheduleExpiry()
+        planUpNextPreview(songChanged: songChanged)
         if songChanged {
             lookUpLyrics()
             animatedArtwork.follow(playback.track, enabled: settings.animatedArtwork)
@@ -127,6 +197,24 @@ final class NowPlayingService {
             try? await Task.sleep(for: .seconds(max(deadline.timeIntervalSinceNow, 0)))
             guard !Task.isCancelled else { return }
             self?.update()
+        }
+    }
+
+    /// Posts the Up Next preview for the song after the shown one, `UpNextPreview.lead` seconds before the handover,
+    /// once per song. Every update plans it again, so a pause, a seek, or a change of source, song or queue replaces
+    /// the pending post. A new song or a pause also takes down a preview that is showing. The preview leaves on its
+    /// own at the handover.
+    private func planUpNextPreview(songChanged: Bool) {
+        upNextPost?.cancel()
+        if songChanged || !playback.isPlaying { overlays.dismiss(.upNext) }
+        guard let track = playback.track, track.key != previewedSong, let next = upNext?.items.first,
+              let schedule = UpNextPreview.schedule(for: playback, at: .now) else { return }
+        let preview = UpNextPreview(song: next, after: track, handover: schedule.end)
+        upNextPost = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(schedule.start.timeIntervalSinceNow, 0)))
+            guard let self, !Task.isCancelled, schedule.end.timeIntervalSinceNow >= UpNextPreview.shortest else { return }
+            previewedSong = track.key
+            overlays.post(.upNext(preview))
         }
     }
 
@@ -166,3 +254,27 @@ private struct MusicSettings: Equatable {
                       animatedArtwork: Prefs.get(Prefs.animatedArtwork))
     }
 }
+
+#if DEBUG
+extension NowPlayingService {
+    /// Applies `edit` to the shown song as its app reports it, now and in each report until the song changes, so a
+    /// debug command can render a state the player cannot be asked for. An edit replaces the earlier one with the
+    /// same `name`.
+    func debugEditShownSong(_ name: String, _ edit: @escaping (inout Track) -> Void) {
+        guard let song = latest.track?.key, song == playback.track?.key else { return }
+        var edits: [String: (inout Track) -> Void] = [:]
+        if let debugEdits, debugEdits.song == song { edits = debugEdits.edits }
+        edits[name] = edit
+        debugEdits = (song, edits)
+        receive(latest)
+    }
+}
+
+private extension Report {
+    func editingTrack(_ edit: (inout Track) -> Void) -> Report {
+        guard case .track(var track, let isPlaying, let upNext) = self else { return self }
+        edit(&track)
+        return .track(track, isPlaying: isPlaying, upNext: upNext)
+    }
+}
+#endif

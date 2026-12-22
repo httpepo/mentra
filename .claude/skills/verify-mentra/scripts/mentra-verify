@@ -36,7 +36,8 @@ mentra-verify <command>
   windows [NAME]                 List the instance's windows; with NAME, save to evidence/NAME.txt
   shot NAME                      Capture the island window's real pixels (needs the user's consent)
   hook FILE|-                    Run a Claude Code hook payload through the instance's hook script
-  probe [SECONDS] [--artwork]    Publish the fake Now Playing track (Tools/NowPlayingProbe)
+  probe [SECONDS] [OPTIONS]      Publish the fake Now Playing track (Tools/NowPlayingProbe): --artwork, --queue,
+                                 --format lossless|hires|atmos, --transition, --elapsed SECONDS
   volume bump|restore            Change the system output volume a little, then put it back
   logs [DURATION]                Show the instance's unified log (default 10m) and its stderr
   stop                           Stop the instance, delete the scratch copy and preferences, keep evidence
@@ -172,6 +173,9 @@ $others"
   # Preferences live in the copy's own domain. Start it empty, then seed.
   defaults delete "$BUNDLE_ID" > /dev/null 2>&1
   (( first_launch )) || defaults write "$BUNDLE_ID" app.hasLaunchedBefore -bool true
+  # With the player shortcuts on, the copy's open Now Playing page takes keyboard focus from the user's app. They
+  # start off; a run that checks them seeds music.shortcutsEnabled true.
+  defaults write "$BUNDLE_ID" music.shortcutsEnabled -bool false
   local i
   for (( i = 1; i <= ${#seeds}; i += 3 )); do
     defaults write "$BUNDLE_ID" "${seeds[i]}" "${seeds[i+1]}" "${seeds[i+2]}" || die "cannot seed ${seeds[i]}"
@@ -385,15 +389,15 @@ cmd_hook() {
 
 cmd_probe() {
   load_run; require_alive
-  local seconds=${1:-30} artwork=${2-}
-  [[ $seconds == <-> ]] || die "usage: mentra-verify probe [SECONDS] [--artwork]"
+  local seconds=${1:-30}
+  [[ $seconds == <-> ]] || die "usage: mentra-verify probe [SECONDS] [--artwork] [--queue] [--format KIND] [--transition] [--elapsed SECONDS]"
   local source=$REPO/Tools/NowPlayingProbe/main.swift
   if [[ ! -x $PROBE_BIN || $source -nt $PROBE_BIN ]]; then
     mkdir -p "${PROBE_BIN:h}"
     xcrun swiftc -O -o "$PROBE_BIN" "$source" > "$LOGS/probe-build.log" 2>&1 || die "building NowPlayingProbe failed: $LOGS/probe-build.log"
   fi
   is_ours "${PROBE_PID-}" "$PROBE_BIN" && die "a probe already runs (pid $PROBE_PID)"
-  nohup "$PROBE_BIN" "$seconds" ${artwork:+"$artwork"} >> "$LOGS/probe.log" 2>&1 &
+  nohup "$PROBE_BIN" "$seconds" "${@:2}" >> "$LOGS/probe.log" 2>&1 &
   local pid=$! i
   disown
   set_env PROBE_PID "$pid"

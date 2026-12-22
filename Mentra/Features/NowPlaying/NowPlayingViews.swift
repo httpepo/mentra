@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - Compact island
 
-/// The artwork in the left wing and thin bars in the right one that move while music plays.
+/// The artwork in the left wing and thin bars in the right one that move while music plays. While the app mixes into
+/// the next song, the next song's artwork fades in over the artwork and the bars ripple.
 struct NowPlayingCompactView: View {
     let service: NowPlayingService
     let metrics: NotchMetrics
@@ -13,23 +14,34 @@ struct NowPlayingCompactView: View {
         let side = max(metrics.notch.height - 10, 14)
         CompactWings(metrics: metrics) {
             ArtworkView(artwork: track?.artwork, side: side, cornerRadius: side * 0.26)
+                .overlay {
+                    NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
+                                   side: side, cornerRadius: side * 0.26, style: .fade)
+                }
                 .id(track?.artwork?.data)
                 .transition(.opacity)
         } trailing: {
-            LevelBars(isPlaying: service.playback.isPlaying, tint: track?.tint(matching: matchSongColor) ?? .white,
-                      height: side * 0.62)
+            LevelBars(isPlaying: service.playback.isPlaying, isMixing: track?.isMixing == true,
+                      tint: track?.tint(matching: matchSongColor) ?? .white, height: side * 0.62)
         }
         .animation(.smooth(duration: 0.3), value: track?.artwork?.data)
+        .animation(.smooth(duration: 0.4), value: track?.isMixing)
     }
 }
 
 /// Thin bars that bounce while playing and lie flat while paused.
 private struct LevelBars: View {
     let isPlaying: Bool
+    /// Ripples the bars out from the middle in a wave instead of bouncing them.
+    let isMixing: Bool
     let tint: Color
     let height: CGFloat
 
     private static let speeds: [Double] = [5.2, 7.7, 6.3, 8.6, 5.8, 7.1]
+    /// Waves a second that start from the middle bars while mixing.
+    private static let rippleRate = 1.1
+    /// How far a wave lags behind for each bar it travels out, in waves.
+    private static let rippleLag = 0.2
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.14, paused: !isPlaying)) { context in
@@ -49,6 +61,10 @@ private struct LevelBars: View {
 
     private func level(_ index: Int, at time: Double) -> CGFloat {
         guard isPlaying else { return 0.16 }
+        if isMixing {
+            let distance = abs(Double(index) - Double(Self.speeds.count - 1) / 2)
+            return 0.25 + 0.75 * (0.5 + 0.5 * sin(2 * .pi * (time * Self.rippleRate - distance * Self.rippleLag)))
+        }
         let speed = Self.speeds[index]
         let wave = abs(sin(time * speed / 2 + Double(index))) * 0.6 + abs(sin(time * speed / 3.1 + 2)) * 0.4
         return 0.22 + 0.78 * wave
@@ -59,14 +75,16 @@ private struct LevelBars: View {
 
 struct NowPlayingPage: View {
     let service: NowPlayingService
+    /// True while the page shows the playing app's queue where the song's name and progress are.
+    @Binding var isShowingQueue: Bool
 
     var body: some View {
         ZStack {
             if let track = service.playback.track {
-                TrackPanel(service: service, track: track)
+                TrackPanel(service: service, track: track, isShowingQueue: $isShowingQueue)
                     .transition(.opacity)
             } else {
-                IdlePanel()
+                IdlePanel(service: service)
                     .transition(.opacity)
             }
         }
@@ -76,6 +94,9 @@ struct NowPlayingPage: View {
 }
 
 private struct IdlePanel: View {
+    let service: NowPlayingService
+    @AppStorage(Prefs.defaultPlayer) private var defaultPlayer: ScriptablePlayer
+
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "music.note")
@@ -87,6 +108,17 @@ private struct IdlePanel: View {
             Text("Play something in Music, Spotify or a browser.")
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.4))
+            if defaultPlayer.isInstalled {
+                Button { service.openPlayerApp() } label: {
+                    Text("Open \(defaultPlayer.title)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.14), in: .capsule)
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -95,6 +127,7 @@ private struct IdlePanel: View {
 private struct TrackPanel: View {
     let service: NowPlayingService
     let track: Track
+    @Binding var isShowingQueue: Bool
     @AppStorage(Prefs.matchSongColor) private var matchSongColor: Bool
     @AppStorage(Prefs.showLyrics) private var showLyrics: Bool
 
@@ -102,45 +135,107 @@ private struct TrackPanel: View {
         let tint = track.tint(matching: matchSongColor)
         let lyrics: SyncedLyrics? = if showLyrics, case .found(let lyrics)? = service.lyrics[track.key] { lyrics } else { nil }
         HStack(spacing: 18) {
-            ArtworkView(artwork: track.artwork, side: 112, cornerRadius: 16)
-                .overlay {
-                    if case .ready(let url) = service.animatedArtwork.motionArt(for: track) {
-                        MotionArtworkView(url: url, side: 112, cornerRadius: 16, isPlaying: service.playback.isPlaying)
-                            .id(url)
+            Button { service.openPlayerApp() } label: {
+                ArtworkView(artwork: track.artwork, side: 112, cornerRadius: 16)
+                    .overlay {
+                        if case .ready(let url) = service.animatedArtwork.motionArt(for: track) {
+                            MotionArtworkView(url: url, side: 112, cornerRadius: 16, isPlaying: service.playback.isPlaying)
+                                .id(url)
+                        }
                     }
-                }
-                .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
-                .id(track.artwork?.data)
-                .transition(.opacity)
+                    .overlay {
+                        NextArtworkMix(playback: service.playback, next: service.upNext?.items.first?.artwork,
+                                       side: 112, cornerRadius: 16, style: .sweep)
+                    }
+                    .overlay {
+                        if track.isMixing {
+                            MixRing(tint: tint, cornerRadius: 21)
+                                .padding(-5)
+                                .transition(.opacity)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.bundleID).offset(x: 6, y: 6) }
+            }
+            .buttonStyle(PressableStyle(pressedScale: 0.96))
+            .help("Open \(AppIcons.name(for: service.playerApp) ?? "the App")")
+            .id(track.artwork?.data)
+            .transition(.opacity)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(track.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Text(track.artist)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
-                    .padding(.top, 1)
-                Spacer(minLength: 4)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
-                    let position = service.playback.position(at: context.date)
-                    VStack(alignment: .leading, spacing: 7) {
-                        if let lyrics {
-                            LyricLine(line: lyrics.line(at: position), tint: tint)
+                if isShowingQueue {
+                    QueuePanel(upNext: service.upNext, track: track, tint: tint) { service.perform($0) }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.blurReplace)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(track.title)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(track.artist)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            if track.isMixing {
+                                TrackBadge(symbol: "arrow.triangle.merge", title: "AutoMix", tint: tint)
+                                    .transition(.opacity)
+                            }
+                            if let quality = track.quality {
+                                TrackBadge(title: quality.title)
+                                    .help(quality.detail ?? "")
+                            }
                         }
-                        if let duration = track.duration {
-                            ScrubBar(position: position, duration: duration, tint: tint) { service.seek(to: $0) }
+                        .padding(.top, 1)
+                        Spacer(minLength: 4)
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
+                            let position = service.playback.position(at: context.date)
+                            VStack(alignment: .leading, spacing: 7) {
+                                if let lyrics {
+                                    LyricLine(line: lyrics.line(at: position), tint: tint)
+                                }
+                                if let duration = track.duration {
+                                    ScrubBar(position: position, duration: duration,
+                                             mix: track.transition.flatMap { $0.isAudibleMix ? $0 : nil },
+                                             tint: tint) { service.seek(to: $0) }
+                                }
+                            }
                         }
+                        Spacer(minLength: 4)
                     }
+                    .transition(.blurReplace)
                 }
-                Spacer(minLength: 4)
-                ControlsRow(service: service)
+                ControlsRow(service: service, isShowingQueue: $isShowingQueue)
             }
         }
         .animation(.smooth(duration: 0.3), value: track.artwork?.data)
+        .animation(.smooth(duration: 0.4), value: track.isMixing)
         .animation(.smooth(duration: 0.3), value: lyrics == nil)
+        .animation(.smooth(duration: 0.28), value: isShowingQueue)
         .task(id: track.key) { await service.refreshModes() }
+    }
+}
+
+/// A small capsule at the end of the artist line, such as the song's audio quality.
+private struct TrackBadge: View {
+    var symbol: String?
+    let title: String
+    var tint: Color = .white
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 8, weight: .bold))
+            }
+            Text(title)
+                .font(.system(size: 9, weight: .semibold))
+        }
+        .foregroundStyle(tint.opacity(0.85))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2.5)
+        .background(tint.opacity(0.16), in: .capsule)
+        .fixedSize()
     }
 }
 
@@ -164,6 +259,8 @@ private struct LyricLine: View {
 private struct ScrubBar: View {
     let position: TimeInterval
     let duration: TimeInterval
+    /// An audible transition into the next song, marked as a lighter stretch of the bar so the mix's start shows.
+    let mix: SongTransition?
     let tint: Color
     let seek: (TimeInterval) -> Void
     @State private var dragPosition: TimeInterval?
@@ -171,11 +268,18 @@ private struct ScrubBar: View {
     var body: some View {
         let shown = dragPosition ?? position
         HStack(spacing: 8) {
-            Text(Self.clock(shown))
+            Text(shown.clock)
                 .frame(width: 34, alignment: .trailing)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.2))
+                    if let mix {
+                        let start = min(max(mix.start / duration, 0), 1)
+                        let width = max(proxy.size.width * (min(max(mix.end / duration, start), 1) - start), 4)
+                        Capsule().fill(.white.opacity(0.45))
+                            .frame(width: width)
+                            .offset(x: min(proxy.size.width * start, proxy.size.width - width))
+                    }
                     Capsule().fill(tint)
                         .frame(width: max(proxy.size.height, proxy.size.width * min(shown / duration, 1)))
                 }
@@ -192,29 +296,25 @@ private struct ScrubBar: View {
                     })
             }
             .frame(height: 14)
-            Text("-" + Self.clock(duration - shown))
+            Text("-" + (duration - shown).clock)
                 .frame(width: 38, alignment: .leading)
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
         .foregroundStyle(.white.opacity(0.5))
         .animation(.snappy(duration: 0.15), value: dragPosition == nil)
     }
-
-    static func clock(_ seconds: TimeInterval) -> String {
-        let total = Int(max(seconds, 0))
-        let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
-    }
 }
 
 private struct ControlsRow: View {
     let service: NowPlayingService
+    @Binding var isShowingQueue: Bool
     @AppStorage(Prefs.musicLeftButton) private var leftButton: LeftButton
 
     var body: some View {
         HStack(spacing: 0) {
             ModeButton(kind: leftButton, modes: currentModes) { service.performLeftButton(leftButton) }
-                .frame(width: 30, alignment: .leading)
+                .contextMenu { leftButtonMenu }
+                .frame(width: Self.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 24) {
                 IslandButton(symbol: "backward.fill", size: 15) { service.previousTrack() }
@@ -224,15 +324,50 @@ private struct ControlsRow: View {
                 IslandButton(symbol: "forward.fill", size: 15) { service.nextTrack() }
             }
             Spacer(minLength: 0)
-            OutputMenu(outputs: service.outputs)
-                .frame(width: 30, alignment: .trailing)
+            HStack(spacing: 0) {
+                if offersQueue {
+                    QueueButton(isOn: $isShowingQueue)
+                        .transition(.opacity)
+                }
+                OutputMenu(outputs: service.outputs)
+                    .frame(width: 30, alignment: .trailing)
+            }
+            .frame(width: Self.sideWidth, alignment: .trailing)
         }
         .frame(height: 30)
+        .animation(.smooth(duration: 0.2), value: offersQueue)
+    }
+
+    /// Room for two buttons on each side, so the transport buttons stay centered.
+    private static let sideWidth: CGFloat = 60
+
+    /// True for an app whose queue Mentra shows. The button also stays while the queue is open, as the way back.
+    private var offersQueue: Bool {
+        isShowingQueue || service.upNext != nil
     }
 
     private var currentModes: PlayerModes? {
         guard let modes = service.modes, modes.player == service.scriptablePlayer else { return nil }
         return modes
+    }
+
+    /// Every mode the playing app has, then the choice of button. With an app Mentra cannot ask, only the choice.
+    @ViewBuilder private var leftButtonMenu: some View {
+        if let modes = currentModes {
+            Toggle("Shuffle", isOn: Binding(get: { modes.shuffle }, set: { service.setShuffle($0) }))
+            ForEach(modes.player.repeatModes, id: \.self) { mode in
+                Toggle("Repeat \(mode.title(in: modes.player))",
+                       isOn: Binding(get: { modes.repeatMode == mode }, set: { if $0 { service.setRepeat(mode) } }))
+            }
+            if let favorited = modes.favorited {
+                Toggle("Favorite", isOn: Binding(get: { favorited }, set: { service.setFavorite($0) }))
+            }
+            Divider()
+        }
+        Picker("Left Button", selection: $leftButton) {
+            ForEach(LeftButton.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
     }
 }
 
@@ -265,6 +400,19 @@ private struct ModeButton: View {
     }
 }
 
+/// Switches the page between the song and its app's queue.
+private struct QueueButton: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        IslandButton(symbol: "list.bullet", size: 13) { isOn.toggle() }
+            .opacity(isOn ? 1 : 0.55)
+            .background(.white.opacity(isOn ? 0.16 : 0), in: .rect(cornerRadius: 8))
+            .frame(width: 30)
+            .help("Queue")
+    }
+}
+
 private struct IslandButton: View {
     let symbol: String
     let size: CGFloat
@@ -284,12 +432,14 @@ private struct IslandButton: View {
 }
 
 private struct PressableStyle: ButtonStyle {
+    /// How far the label shrinks while pressed.
+    var pressedScale: CGFloat = 0.86
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.35))
-            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
@@ -320,7 +470,7 @@ private struct OutputMenu: View {
 
 // MARK: - Shared pieces
 
-private struct ArtworkView: View {
+struct ArtworkView: View {
     let artwork: Artwork?
     let side: CGFloat
     let cornerRadius: CGFloat
@@ -361,6 +511,7 @@ private struct AppBadge: View {
 @MainActor
 private enum AppIcons {
     private static var cache: [String: NSImage] = [:]
+    private static var names: [String: String] = [:]
 
     static func icon(for bundleID: String?) -> NSImage? {
         guard let bundleID else { return nil }
@@ -370,12 +521,34 @@ private enum AppIcons {
         cache[bundleID] = icon
         return icon
     }
+
+    /// The app's name as Finder shows it, such as "Music".
+    static func name(for bundleID: String) -> String? {
+        if let name = names[bundleID] { return name }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+        names[bundleID] = name
+        return name
+    }
+}
+
+extension TimeInterval {
+    /// The time as a player shows it: "3:07", or "1:02:03" from an hour up.
+    var clock: String {
+        let total = Int(max(self, 0))
+        let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
+    }
+}
+
+extension SongColor {
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
 }
 
 private extension Track {
     /// The song color, or white when the user turned matching off or the artwork has no color.
     func tint(matching matchSongColor: Bool) -> Color {
         guard matchSongColor, let tint = artwork?.tint else { return .white }
-        return Color(.sRGB, red: tint.red, green: tint.green, blue: tint.blue)
+        return tint.color
     }
 }

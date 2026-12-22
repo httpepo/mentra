@@ -14,6 +14,7 @@ final class Hub {
     let lockScreen: LockScreenService
     let faceUnlock: FaceUnlockService
     let equalizer: EqualizerService
+    let lastFM: LastFMService
     @ObservationIgnored let hud: HUDService
     @ObservationIgnored let system: SystemMonitors
 
@@ -23,7 +24,7 @@ final class Hub {
     init() {
         let overlays = OverlayCenter()
         self.overlays = overlays
-        nowPlaying = NowPlayingService()
+        nowPlaying = NowPlayingService(overlays: overlays)
         agent = AgentService()
         weather = WeatherService()
         shelf = ShelfService()
@@ -32,6 +33,7 @@ final class Hub {
         lockScreen = LockScreenService(lock: lock, nowPlaying: nowPlaying)
         faceUnlock = FaceUnlockService(lock: lock)
         equalizer = EqualizerService(nowPlaying: nowPlaying)
+        lastFM = LastFMService(nowPlaying: nowPlaying)
         hud = HUDService(overlays: overlays)
         system = SystemMonitors(overlays: overlays)
     }
@@ -44,6 +46,7 @@ final class Hub {
         lockScreen.start()
         faceUnlock.start()
         equalizer.start()
+        lastFM.start()
         hud.start()
         system.start()
     }

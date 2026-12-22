@@ -49,7 +49,7 @@ struct SettingsView: View {
             Group {
                 switch navigation.pane ?? .general {
                 case .general: GeneralSettingsPane(hub: hub)
-                case .music: MusicSettingsPane(service: hub.nowPlaying)
+                case .music: MusicSettingsPane(service: hub.nowPlaying, lastFM: hub.lastFM)
                 case .equalizer: EqualizerSettingsPane(service: hub.equalizer)
                 case .overlays: OverlaysSettingsPane()
                 case .lockScreen: LockScreenSettingsPane(service: hub.lockScreen)

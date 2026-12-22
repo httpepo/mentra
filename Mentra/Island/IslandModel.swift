@@ -45,6 +45,9 @@ final class IslandModel {
     private(set) var isExpanded = false
     private(set) var dropZone: DropZone?
     var page: IslandPage = .nowPlaying
+    /// True while the Now Playing page shows the playing app's queue in place of the song's name and progress.
+    /// Every opening of the island starts on the song.
+    var isShowingQueue = false
 
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
 
@@ -118,6 +121,7 @@ final class IslandModel {
         if let page { self.page = page }
         guard !isExpanded else { return }
         if page == nil, hub.primaryActivity == .agent { self.page = .agent }
+        isShowingQueue = false
         isExpanded = true
         if Prefs.get(Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)

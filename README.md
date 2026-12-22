@@ -23,7 +23,8 @@ To update a Homebrew install, run `brew upgrade --cask mentra`. [CHANGELOG.md](C
 
 1. Under **Settings > Agents**, turn off **Claude Code**. Otherwise Claude Code keeps running Mentra's hook after Mentra is gone.
 2. Under **Settings > Face Unlock**, choose **Forget Face and Password…** to delete your saved password and face from the keychain.
-3. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
+3. If you connected Last.fm, choose **Disconnect** under **Settings > Music > Last.fm** to delete its sign-in from the keychain.
+4. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
 
 To also remove Mentra's settings, caches and Claude Code hook folder, run `brew uninstall --zap --cask mentra` instead.
 
@@ -52,11 +53,14 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - Hover over the notch to open the island, or click it when **Expand on Hover** is off. Click again or move away to close it.
 - Swipe sideways with two fingers on the open island to change pages: music, weather, agents and shelf.
 - Swipe sideways on the small music island to skip to the next or previous track.
+- While the open island shows the music page, keys control the player. Space plays or pauses. Command-Right Arrow and Command-Left Arrow skip to the next or previous song, and Command-Up Arrow and Command-Down Arrow change the volume. Esc goes back from the queue to the song, then closes the island. The app you are using stays in front, but the keys you press go to the island until it closes. To change or turn off the shortcuts, use **Settings > Music > Keyboard Shortcuts**.
 - Drag files from Finder to the notch, then drop them on **Shelf** to keep them, or on **AirDrop** to send them.
 
 ## Features
 
-- **Music.** Mentra shows what any app is playing: artwork, title, artist and a progress bar you can drag. Controls include previous, play or pause, next, a left button of your choice (shuffle, repeat or favorite), and an output device menu. Synced lyrics come from LRCLIB. The island takes the color of the artwork and closes a set time after you pause. When an album has Apple Music motion artwork, the music page plays it, muted and looped. Motion artwork needs an Apple Developer account: either enable MusicKit for Mentra's App ID, or paste a developer token under **Settings > Music**.
+- **Music.** Mentra shows what any app is playing: artwork, title, artist and a progress bar you can drag. Controls include previous, play or pause, next, a left button of your choice (shuffle, repeat or favorite), and an output device menu. Right-click the left button for every option the playing app has, and to choose another button. Click the artwork to open the app that plays the song. When Mentra can't tell which app that is, the artwork opens the **Default Music App** you choose under **Settings > Music**, as does the button on the empty music page. In Music, a badge after the artist shows **Lossless**, **Hi-Res Lossless** or **Dolby Atmos**. While AutoMix mixes one song into the next, an **AutoMix** badge appears, the next song's artwork sweeps in, a ring turns around the artwork, and the level bars of the small island ripple. Synced lyrics come from LRCLIB. The island takes the color of the artwork and closes a set time after you pause. When an album has Apple Music motion artwork, the music page plays it, muted and looped. Motion artwork needs an Apple Developer account: either enable MusicKit for Mentra's App ID, or paste a developer token under **Settings > Music**.
+- **Queue.** When the playing app shares its queue, as Music does, the queue button beside the output menu lists the songs after the current one. Double-click a song to play it, drag it to move it, or point at it and click its remove button. Right-click a song for **Play Now**, **Play Next** and **Remove from Queue**. About 10 seconds before a song ends, or before AutoMix starts to mix it into the next one, an **Up Next** card shows the next song and counts down the seconds. You can turn the card off under **Settings > Overlays**.
+- **Last.fm.** Mentra scrobbles the songs you play to your Last.fm account, with the API key and shared secret of your own Last.fm API account. See [Scrobble to Last.fm](#scrobble-to-lastfm).
 - **Volume and brightness.** The keys show their level in the notch instead of the system HUD. Option and Shift together make finer steps. Without Accessibility access, Mentra still shows volume changes in the notch, next to the system HUD.
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
@@ -67,6 +71,18 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - **Face Unlock.** At the lock screen, click **Unlock with Face** below the notch. Mentra checks your face with the built-in camera, asks you to blink, and types your saved login password. Face Unlock is off until you enroll your face, save your password and turn it on under **Settings > Face Unlock**.
 
 > **Warning:** A Mac camera has no depth sensor, so a photo or a video of your face might unlock your Mac. Mentra requires a blink and limits Face Unlock to a set time after you lock, at most three failed scans, and only after you have unlocked once with your password since Mentra started. Use Face Unlock only where you trust the people around you.
+
+### Scrobble to Last.fm
+
+Mentra sends Last.fm each song as it starts, and scrobbles the song once it has played for half its length or 4 minutes, whichever comes first. Only time spent playing counts. Songs of 30 seconds or less, and songs without a known length or an artist, never scrobble.
+
+1. Create an API account on [Last.fm's API account page](https://www.last.fm/api/account/create).
+2. Under **Settings > Music > Last.fm**, paste its **API Key** and **Shared Secret**, then click **Connect…**.
+3. Approve Mentra on the Last.fm page that opens in your browser, within 2 minutes.
+
+**Scrobble From** chooses the apps whose songs count: **Music Only**, **Music and Spotify** or **Any App**. **Music Only** is the default. Mentra scrobbles only songs the island shows, so the **Source** setting applies first. Spotify can scrobble to Last.fm by itself, so choosing Spotify here may count its songs twice. Scrobbles that Last.fm can't take for now wait in memory, and are lost if Mentra quits first. **Disconnect** deletes your Last.fm session and shared secret from your keychain, and drops the scrobbles still waiting. To connect again, paste the shared secret again.
+
+> **Note:** Some of the music player is not verified yet. No call has reached a live Last.fm account. Music has been measured only while it played an AAC song, with a transition that only removed silence. The lossless and Dolby Atmos badges and the AutoMix animation rely on values that Music has not been seen to send. Drags, double-clicks and right-clicks in the island, the artwork click and the keyboard shortcuts have run only through Debug commands, or not at all.
 
 ## Permissions
 
@@ -99,6 +115,8 @@ Mentra contacts these services:
 | `geocoding-api.open-meteo.com` | You search for a city | The name you type |
 | `lrclib.net` | **Show Lyrics** is on | The title, artist, album and length of the song |
 | `api.music.apple.com` | **Animated Artwork** is on and MusicKit or a developer token works | The title and artist of the song |
+| `ws.audioscrobbler.com` | You connect a Last.fm account, and then while a song from the apps chosen in **Scrobble From** plays | The title, artist, album and length of each song, and when it started playing. Every call carries your API key, your session key once you are connected, and a signature made with your shared secret. |
+| `www.last.fm` | You click **Connect…** under **Settings > Music > Last.fm** | Your API key and a token, in the approval page that your browser opens |
 
 Mentra writes these files:
 
@@ -106,6 +124,7 @@ Mentra writes these files:
 - `~/Library/Application Support/Mentra/agent/`, which holds the hook script and the events it hands to Mentra.
 - `weather.json` in Mentra's cache folder, so the last forecast shows at once after a restart.
 - Two items in your login keychain under the service `app.mentra.faceunlock`: your login password and the measurements of your face. **Forget Face and Password…** under **Settings > Face Unlock** deletes both.
+- An item in your login keychain under the service `app.mentra.Mentra.lastfm`, with your Last.fm user name, session key and shared secret. **Disconnect** under **Settings > Music > Last.fm** deletes it.
 
 Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
 
@@ -122,7 +141,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/run.sh [path/to/Mentra.app]` | Quits a running Mentra and opens the given build. |
 | `Tools/mentra-debug.sh "<command>"` | Sends a command to a running Debug build: `post volume`, `expand`, `page weather`, `snapshot /tmp/island.png`, `state /tmp/state.txt` and more. See `Mentra/App/DebugCommands.swift`. |
 | `Tools/snapshot-all.sh <folder>` | Renders every island state of a running Debug build to PNG files. |
-| `Tools/NowPlayingProbe` | A silent fake music player. It publishes a track to the system, so you can test Now Playing without audio. |
+| `Tools/NowPlayingProbe` | A silent fake music player. It publishes a track to the system, so you can test Now Playing without audio, and prints every command it receives. Its options are `--artwork` for a cover, `--queue` for five queued songs, `--format lossless\|hires\|atmos` for an audio format, `--transition` for an AutoMix transition, and `--elapsed SECONDS` for where the song starts. With `--queue`, `--format` or `--transition`, the song shows no artwork. |
 | `Tools/make-icon.swift` | Redraws the app icon into the asset catalog. |
 | `Tools/check-branch-name.sh <branch>` | Fails unless a branch is `main` or `<type>/<what-it-changes>`, such as `feat/shelf-airdrop`, with the type `feat`, `fix`, `chore` or `epic`. It also rejects the random name a Claude Code session starts with. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
 | `Tools/test-check-branch-name.sh` | Tests `Tools/check-branch-name.sh` on the branches of past pull requests and on names it must accept. The **Branch name** check runs it first. |
