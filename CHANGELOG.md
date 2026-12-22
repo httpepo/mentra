@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
 ### Added
 
 - The playing app's queue on the music page. When the app shares its queue, as Music does, a queue button beside the output menu lists the songs after the current one. Double-click a song to play it, drag it to move it, or point at it and click its remove button. Right-click it for **Play Now**, **Play Next** and **Remove from Queue**.
@@ -41,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/httpepo/mentra/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/httpepo/mentra/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/httpepo/mentra/releases/tag/v1.0.0
