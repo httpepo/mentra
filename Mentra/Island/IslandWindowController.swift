@@ -19,7 +19,6 @@ final class IslandWindowController {
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var swipe = SwipeTracker()
-    private var isHiddenForFullscreen = false
 
     init(screen: NSScreen, hub: Hub) {
         displayID = screen.displayID
@@ -28,7 +27,6 @@ final class IslandWindowController {
         host.sizingOptions = []
         panel.contentView = host
         place(on: screen)
-        panel.orderFrontRegardless()
         startTracking()
         updateFullscreen()
         followKeyFocus()
@@ -107,7 +105,7 @@ final class IslandWindowController {
     }
 
     private func pointerMoved() {
-        guard !isHiddenForFullscreen else { return }
+        guard panel.isVisible else { return }
         let inside = model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         model.hoverChanged(inside)
@@ -173,8 +171,7 @@ final class IslandWindowController {
 
     private func updateFullscreen() {
         let hide = Prefs.get(Prefs.hideInFullscreen) && FullscreenDetector.isShowingFullscreenSpace(displayID: displayID)
-        guard hide != isHiddenForFullscreen else { return }
-        isHiddenForFullscreen = hide
+        guard hide == panel.isVisible else { return }
         if hide {
             model.collapse()
             panel.ignoresMouseEvents = true
