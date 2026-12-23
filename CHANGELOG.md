@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The island stays visible over apps in full screen. To hide it there, turn on **Hide in Full Screen** under **Settings > General**. If you changed that setting before, Mentra keeps your choice.
+
 ### Fixed
 
 - With **Hide in Full Screen** on, the island no longer appears over an app that is already in full screen when Mentra starts.

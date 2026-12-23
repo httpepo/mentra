@@ -55,6 +55,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - Swipe sideways on the small music island to skip to the next or previous track.
 - While the open island shows the music page, keys control the player. Space plays or pauses. Command-Right Arrow and Command-Left Arrow skip to the next or previous song, and Command-Up Arrow and Command-Down Arrow change the volume. Esc goes back from the queue to the song, then closes the island. The app you are using stays in front, but the keys you press go to the island until it closes. To change or turn off the shortcuts, use **Settings > Music > Keyboard Shortcuts**.
 - Drag files from Finder to the notch, then drop them on **Shelf** to keep them, or on **AirDrop** to send them.
+- The island stays visible over apps in full screen. To hide it there, turn on **Hide in Full Screen** under **Settings > General**.
 
 ## Features
 

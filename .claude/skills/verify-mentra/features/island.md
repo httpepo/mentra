@@ -38,5 +38,5 @@ Preconditions:
 - `hover`, `expand`, `collapse` and `page` set the same island state that the pointer does, but they skip the window's hit-testing, the click-outside handler and the two-finger swipe tracker. Report `island-open` and `island-pages` as proven through the debug stand-in. Real hover, clicks and swipes need a person or an Accessibility-enabled driver.
 - With `--seed island.expandOnHover -bool false`, `hover on` only enlarges the closed island slightly (`hovering=true expanded=false`).
 - A real pointer over the notch during a run hovers both the copy and the user's own Mentra, and a real click anywhere outside the open island closes it. Repeat a step whose state shows a change no command made.
-- With Hide in Full Screen on (the default) and a full-screen app on that display, the window is ordered out: `windows` shows `onscreen=0`, while `state` and `snapshot` still work.
+- With `--seed island.hideInFullscreen -bool true` and a full-screen app on that display, the window is ordered out: `windows` shows `onscreen=0`, while `state` and `snapshot` still work. Without the seed, it stays on screen.
 - With the lid closed, the island goes to the first display instead, so `windows` shows `display=external-<id>`.

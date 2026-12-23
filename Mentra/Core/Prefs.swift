@@ -91,7 +91,7 @@ enum ScreenChoice: String, PrefValue, CaseIterable, Identifiable {
 extension Prefs {
     static let expandOnHover = PrefKey("island.expandOnHover", true)
     static let haptics = PrefKey("island.haptics", true)
-    static let hideInFullscreen = PrefKey("island.hideInFullscreen", true)
+    static let hideInFullscreen = PrefKey("island.hideInFullscreen", false)
     static let hideFromScreenCapture = PrefKey("island.hideFromScreenCapture", false)
     static let screens = PrefKey("island.screens", ScreenChoice.builtIn)
     static let notchWidthAdjust = PrefKey("island.notchWidthAdjust", 0.0)
