@@ -67,6 +67,7 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 | `Equalizer` | Per-app EQ curves, applied through a Core Audio process tap |
 | `LockScreen` | The Now Playing card above the lock screen |
 | `FaceUnlock` | Face enrollment, the scan with liveness, and typing the password |
+| `Update` | Finding, checking and installing a new version of Mentra |
 
 The core never reads a feature's internals. It only uses the names the island renders: a service with `start()`, and views that take the service and the `NotchMetrics`.
 
@@ -93,6 +94,24 @@ Once a command is sent, `NowPlayingService.perform` applies it to the queue it h
 ## Music credentials live in the login keychain
 
 The Last.fm session and shared secret, and the Apple Music developer token, are login keychain items. `KeychainItem` names each item's service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.lastfm`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.
+
+## Mentra replaces itself only with the same app
+
+`UpdateService` asks the GitHub API for the latest release when Mentra starts, every six hours after that, and each time the Settings window opens. One `UpdateState` holds everything the About pane shows, from `checking` to `failed`. A check never interrupts a download or an install, and a failed check never hides a release that an earlier one found. The check for the Settings window is in `SettingsWindowController.show`, not in the pane. The closed window stays alive, and SwiftUI does not call `onAppear` when it opens again.
+
+Coming from GitHub does not make a download trustworthy. Mentra trusts the code signature, and `UpdateTrust` checks it in this order:
+
+1. The disk image must be signed by the team of the running app. Mentra checks the image before it mounts it.
+2. The app inside must meet the designated requirement of the running app, which names its bundle ID and its team. macOS uses the same rule to decide that two builds are one app, so an update that passes also keeps the user's permissions and keychain items.
+3. The version of the app inside must be the version of the release. An old build published under a new number does not pass.
+
+The copy that passed waits until the user restarts Mentra, which can take days, so Mentra checks it again right before it installs it. The copy waits on the same volume as the installed app, and installing is `FileManager.replaceItemAt`. An app cannot open itself after it quits, so a shell process waits for Mentra to exit and opens the new version. It starts before the swap, and Mentra stops it when the swap fails. A failed update therefore leaves the old version running and nothing waiting.
+
+A build signed for development has a different designated requirement. It finds new versions but refuses to install them.
+
+Mentra mounts the image with `hdiutil`. macOS 27 deprecates that command in favor of `diskutil image attach`, but Apple does not say which versions of macOS accept its `--nobrowse` option. `hdiutil` takes the same options on every version that Mentra supports.
+
+The download is written in chunks from `URLSession.bytes(for:)` to a folder of its own. `URLSession.download(for:)` leaves its partial file in the temporary folder when it is cancelled.
 
 ## Child processes are read line by line, never with `FileHandle.bytes`
 
