@@ -1,6 +1,6 @@
 # Updates
 
-Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time Settings opens. When there is one, the menu bar menu shows **Update to Mentra <version>…** and the **About** row in Settings shows a badge. In **Settings > About**, **Update** downloads the new version and checks its signature, and **Restart Now** replaces Mentra with it and opens it again. Mentra refuses a download that another developer signed, that changed after it was signed, or that holds another version than the release says.
+Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time Settings opens. When there is one, the menu bar menu shows an item such as **Update to Mentra 1.5.0…** and the **About** row in Settings shows a badge. In **Settings > About**, **Update** downloads the new version and checks its signature, and **Restart Now** replaces Mentra with it and opens it again. Mentra refuses a download that another developer signed, that changed after it was signed, or that holds another version than the release says.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ Mentra looks for a new version on GitHub when it starts, every six hours after t
 ## How to get to it (user POV)
 
 - Open **Settings > About**. The box under the description says whether Mentra is up to date.
-- Choose **Update to Mentra <version>…** in the menu bar menu, which opens **Settings > About**.
+- Choose the item that starts with **Update to Mentra** in the menu bar menu, which opens **Settings > About**.
 - Click **Update**, then **Restart Now**.
 
 ## Driving it with mentra-verify

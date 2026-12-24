@@ -19,7 +19,7 @@ brew install --cask httpepo/tap/mentra
 
 ### Update
 
-Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time you open Settings. When there is one, the menu bar menu shows **Update to Mentra <version>…**, which opens **Settings > About**. There, **Update** downloads the new version and checks it, and **Restart Now** installs it and opens Mentra again. The restart empties the shelf, as quitting does. Mentra installs only a version that the same developer signed.
+Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time you open Settings. When there is one, the menu bar menu shows an item such as **Update to Mentra 1.5.0…**, which opens **Settings > About**. There, **Update** downloads the new version and checks it, and **Restart Now** installs it and opens Mentra again. The restart empties the shelf, as quitting does. Mentra installs only a version that the same developer signed.
 
 A Homebrew install updates the same way, and `brew upgrade --cask mentra` still works. Mentra 1.3.0 and earlier cannot update themselves. Update them with that command, or install the new disk image over them.
 
