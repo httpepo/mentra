@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
 ### Added
 
 - Updates inside Mentra. Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time you open Settings. When there is one, the menu bar menu shows an item such as **Update to Mentra 1.5.0…**, which opens **Settings > About**. **Update** there downloads the new version and checks that the same developer signed it, and **Restart Now** installs it and opens Mentra again. This works after a Homebrew install too. Mentra 1.3.0 and earlier do not have it, so install this version with `brew upgrade --cask mentra` or from its disk image.
@@ -61,7 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/httpepo/mentra/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/httpepo/mentra/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/httpepo/mentra/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/httpepo/mentra/compare/v1.0.0...v1.1.0
