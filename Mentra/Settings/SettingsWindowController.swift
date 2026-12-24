@@ -21,6 +21,7 @@ final class SettingsWindowController {
     /// Shows the window, switching to `pane` when given.
     func show(pane: SettingsPane? = nil) {
         guard let hub else { return }
+        hub.updates.check()
         if let pane { navigation.pane = pane }
         if window == nil {
             let root = SettingsView(hub: hub, navigation: navigation)

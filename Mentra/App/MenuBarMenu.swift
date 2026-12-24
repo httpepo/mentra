@@ -4,6 +4,11 @@ struct MenuBarMenu: View {
     let hub: Hub
 
     var body: some View {
+        if let release = hub.updates.state.release {
+            Button("Update to Mentra \(release.version.description)…") {
+                SettingsWindowController.shared.show(pane: .about)
+            }
+        }
         Button("Settings…") { SettingsWindowController.shared.show() }
             .keyboardShortcut(",")
         #if DEBUG

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Updates inside Mentra. Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time you open Settings. When there is one, the menu bar menu shows an item such as **Update to Mentra 1.5.0…**, which opens **Settings > About**. **Update** there downloads the new version and checks that the same developer signed it, and **Restart Now** installs it and opens Mentra again. This works after a Homebrew install too. Mentra 1.3.0 and earlier do not have it, so install this version with `brew upgrade --cask mentra` or from its disk image.
+
+### Changed
+
+- The menu bar icon is the m of Mentra's app icon. It was a capsule.
+
 ## [1.3.0] - 2026-12-23
 
 ### Changed

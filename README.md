@@ -17,7 +17,13 @@ With [Homebrew](https://brew.sh), run this command instead:
 brew install --cask httpepo/tap/mentra
 ```
 
-To update a Homebrew install, run `brew upgrade --cask mentra`. [CHANGELOG.md](CHANGELOG.md) lists the changes in each version.
+### Update
+
+Mentra looks for a new version on GitHub when it starts, every six hours after that, and each time you open Settings. When there is one, the menu bar menu shows an item such as **Update to Mentra 1.5.0…**, which opens **Settings > About**. There, **Update** downloads the new version and checks it, and **Restart Now** installs it and opens Mentra again. The restart empties the shelf, as quitting does. Mentra installs only a version that the same developer signed.
+
+A Homebrew install updates the same way, and `brew upgrade --cask mentra` still works. Mentra 1.3.0 and earlier cannot update themselves. Update them with that command, or install the new disk image over them.
+
+[CHANGELOG.md](CHANGELOG.md) lists the changes in each version.
 
 ### Uninstall
 
@@ -111,6 +117,8 @@ Mentra contacts these services:
 
 | Service | When | What it receives |
 | --- | --- | --- |
+| `api.github.com` | Mentra starts, every six hours after that, and each time you open Settings | The request for the latest version of Mentra |
+| `github.com`, which sends the download on to `release-assets.githubusercontent.com` | You click **Update** under **Settings > About** | The request for the disk image of the new version |
 | `api.open-meteo.com` | The weather page is on | Your coordinates, rounded to about 1 km |
 | `ipapi.co` | The weather page is on, **Use Precise Location** is off, and no city is chosen | Your IP address, to estimate your city |
 | `geocoding-api.open-meteo.com` | You search for a city | The name you type |
@@ -143,7 +151,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/mentra-debug.sh "<command>"` | Sends a command to a running Debug build: `post volume`, `expand`, `page weather`, `snapshot /tmp/island.png`, `state /tmp/state.txt` and more. See `Mentra/App/DebugCommands.swift`. |
 | `Tools/snapshot-all.sh <folder>` | Renders every island state of a running Debug build to PNG files. |
 | `Tools/NowPlayingProbe` | A silent fake music player. It publishes a track to the system, so you can test Now Playing without audio, and prints every command it receives. Its options are `--artwork` for a cover, `--queue` for five queued songs, `--format lossless\|hires\|atmos` for an audio format, `--transition` for an AutoMix transition, and `--elapsed SECONDS` for where the song starts. With `--queue`, `--format` or `--transition`, the song shows no artwork. |
-| `Tools/make-icon.swift` | Redraws the app icon into the asset catalog. |
+| `Tools/make-icon.swift` | Redraws the app icon and the menu bar icon into the asset catalog. |
 | `Tools/check-branch-name.sh <branch>` | Fails unless a branch is `main` or `<type>/<what-it-changes>`, such as `feat/shelf-airdrop`, with the type `feat`, `fix`, `chore` or `epic`. It also rejects the random name a Claude Code session starts with. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
 | `Tools/test-check-branch-name.sh` | Tests `Tools/check-branch-name.sh` on the branches of past pull requests and on names it must accept. The **Branch name** check runs it first. |
 
@@ -173,6 +181,8 @@ A release needs a Developer ID Application certificate of team `2QB643XL72` in y
    ```bash
    gh release create v1.1.0 build/Mentra-1.1.0.dmg --title "Mentra 1.1.0" --notes-file build/release/release-notes.md --verify-tag
    ```
+
+Mentra's own updater downloads the asset `Mentra-<version>.dmg` of the latest release. It installs the app inside only when that app meets the designated requirement of the running one. Keep the name of the asset, and sign every release with the same team and bundle ID. Otherwise the copies already installed cannot update themselves.
 
 The cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap) follows the new release within six hours. To update it at once, run `gh workflow run update-casks.yml --repo httpepo/homebrew-tap`.
 

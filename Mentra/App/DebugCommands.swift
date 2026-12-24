@@ -124,8 +124,16 @@ final class DebugCommands {
             default: return NSLog("Mentra debug: quality needs lossless|hires|atmos|none")
             }
             hub.nowPlaying.debugEditShownSong("quality") { $0.quality = quality }
+        case "update":
+            switch argument {
+            case "check": hub.updates.check()
+            case "download": hub.updates.download()
+            case "cancel": hub.updates.cancelDownload()
+            case "restart": hub.updates.restart()
+            default: NSLog("Mentra debug: update needs check|download|cancel|restart")
+            }
         case "state":
-            let line = model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)\n" } ?? "no island\n"
+            let line = (model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)" } ?? "no island") + " update=\(updateState)\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)
@@ -150,6 +158,20 @@ final class DebugCommands {
             + "abilities=\(abilities.isEmpty ? "none" : abilities.joined(separator: ",")) "
             + "quality=\(track?.quality?.title ?? "none") transition=\(transition) "
             + "inTransition=\(track?.isInTransition ?? false)"
+    }
+
+    private var updateState: String {
+        switch hub.updates.state {
+        case .checking: "checking"
+        case .checkFailed: "checkFailed"
+        case .upToDate: "upToDate"
+        case .available(let release): "available(\(release.version))"
+        case .downloading(let release, let fraction): "downloading(\(release.version),\(Int(fraction * 100))%)"
+        case .verifying(let release): "verifying(\(release.version))"
+        case .ready(let staged): "ready(\(staged.release.version))"
+        case .installing(let release): "installing(\(release.version))"
+        case .failed(let release, let error): "failed(\(release.version),\("\(error)".prefix { $0 != "(" }))"
+        }
     }
 
     /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1. Acts only on the queue

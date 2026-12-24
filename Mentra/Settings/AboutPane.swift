@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AboutPane: View {
+    let service: UpdateService
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -19,6 +21,8 @@ struct AboutPane: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 360)
+            UpdateStatusBox(service: service)
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

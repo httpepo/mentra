@@ -15,6 +15,7 @@ final class Hub {
     let faceUnlock: FaceUnlockService
     let equalizer: EqualizerService
     let lastFM: LastFMService
+    let updates: UpdateService
     @ObservationIgnored let hud: HUDService
     @ObservationIgnored let system: SystemMonitors
 
@@ -34,6 +35,7 @@ final class Hub {
         faceUnlock = FaceUnlockService(lock: lock)
         equalizer = EqualizerService(nowPlaying: nowPlaying)
         lastFM = LastFMService(nowPlaying: nowPlaying)
+        updates = UpdateService()
         hud = HUDService(overlays: overlays)
         system = SystemMonitors(overlays: overlays)
     }
@@ -47,6 +49,7 @@ final class Hub {
         faceUnlock.start()
         equalizer.start()
         lastFM.start()
+        updates.start()
         hud.start()
         system.start()
     }

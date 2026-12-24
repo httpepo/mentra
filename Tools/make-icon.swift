@@ -1,4 +1,5 @@
-// Renders Mentra's app icon into Mentra/Assets.xcassets/AppIcon.appiconset.
+// Renders Mentra's app icon into Mentra/Assets.xcassets/AppIcon.appiconset, and its m, as the menu bar icon,
+// into MenuBarIcon.imageset.
 // Run from the repository root: swift Tools/make-icon.swift
 //
 // The icon is the brand's Brasa symbol: the m of the wordmark on a black tile,
@@ -8,6 +9,7 @@
 import AppKit
 
 let outDir = URL(fileURLWithPath: "Mentra/Assets.xcassets/AppIcon.appiconset")
+let menuBarDir = URL(fileURLWithPath: "Mentra/Assets.xcassets/MenuBarIcon.imageset")
 let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
 func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
@@ -151,3 +153,33 @@ for (points, scales) in [(16, [1, 2]), (32, [1, 2]), (128, [1, 2]), (256, [1, 2]
 let contents = "{\n  \"images\" : [\n\(images.joined(separator: ",\n"))\n  ],\n  \"info\" : { \"author\" : \"xcode\", \"version\" : 1 }\n}\n"
 try! contents.write(to: outDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
 print("wrote \(images.count) icon images")
+
+func number(_ value: CGFloat) -> String { String(format: "%g", value) }
+
+let menuBarSize = CGSize(width: 16, height: 12)
+let menuBarHeight = glyphWidth * menuBarSize.height / menuBarSize.width
+let glyphTop = archY - arch - stem / 2
+let menuBarTop = glyphTop - (menuBarHeight - (100 - glyphTop)) / 2
+let menuBarStrokes = "M\(number(legs[0])) 100V0" + legs.dropLast().map {
+    "M\(number($0)) \(number(archY))a\(number(arch)) \(number(arch)) 0 0 1 \(number(2 * arch)) 0V100"
+}.joined()
+let menuBarIcon = """
+<svg xmlns="http://www.w3.org/2000/svg" width="\(number(menuBarSize.width))" height="\(number(menuBarSize.height))" viewBox="0 \(number(menuBarTop)) \(number(glyphWidth)) \(number(menuBarHeight))">
+  <path d="\(menuBarStrokes)" fill="none" stroke="#000" stroke-width="\(number(stem))"/>
+</svg>
+
+"""
+let menuBarContents = """
+{
+  "images" : [
+    { "filename" : "MenuBarIcon.svg", "idiom" : "universal" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "preserves-vector-representation" : true, "template-rendering-intent" : "template" }
+}
+
+"""
+try! FileManager.default.createDirectory(at: menuBarDir, withIntermediateDirectories: true)
+try! menuBarIcon.write(to: menuBarDir.appendingPathComponent("MenuBarIcon.svg"), atomically: true, encoding: .utf8)
+try! menuBarContents.write(to: menuBarDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+print("wrote the menu bar icon")
