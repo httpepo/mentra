@@ -16,6 +16,8 @@ BUNDLE_ID=app.mentra.Mentra.verify
 DEBUG_APP=$REPO/build/DerivedData/Build/Products/Debug/Mentra.app
 SEND=$REPO/Tools/mentra-debug.sh
 PROBE_BIN=$VERIFY_ROOT/bin/NowPlayingProbe
+RELEASE_SERVER=$SCRIPT_DIR/release-server.py
+VERSION_FORMAT='^[0-9]+\.[0-9]+\.[0-9]+$'
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 
@@ -26,11 +28,13 @@ usage() {
 mentra-verify <command>
 
   build                          Build the Debug app with Tools/build.sh
-  launch [--first-launch] [--seed KEY -TYPE VALUE]...
-                                 Copy the Debug build into a new run, isolate it and start it
+  launch [--first-launch] [--version X.Y.Z] [--seed KEY -TYPE VALUE]...
+                                 Copy the Debug build into a new run, isolate it and start it; --version makes it
+                                 say it is X.Y.Z
   doctor                         Read-only health check of the active run
   state [LABEL]                  Print the island's state and log it to evidence/state.log
   expect PRESENTATION [SECONDS]  Wait until the state shows presentation=PRESENTATION
+  expect FIELD=VALUE [SECONDS]   Wait until the state shows that field, such as update=upToDate
   cmd "COMMAND"                  Send one debug command (see Mentra/App/DebugCommands.swift)
   snapshot NAME                  Render the island to evidence/NAME.png
   windows [NAME]                 List the instance's windows; with NAME, save to evidence/NAME.txt
@@ -39,7 +43,9 @@ mentra-verify <command>
   probe [SECONDS] [OPTIONS]      Publish the fake Now Playing track (Tools/NowPlayingProbe): --artwork, --queue,
                                  --format lossless|hires|atmos, --transition, --elapsed SECONDS
   volume bump|restore            Change the system output volume a little, then put it back
-  logs [DURATION]                Show the instance's unified log (default 10m) and its stderr
+  release X.Y.Z [--seconds N] [--broken missing|tampered|image-signer|app-signer|version]
+                                 Publish a stand-in for the next Mentra to this Mac only, and point the instance at it
+  logs [DURATION]               Show the instance's unified log (default 10m) and its stderr
   stop                           Stop the instance, delete the scratch copy and preferences, keep evidence
   runs                           List runs and their evidence folders
 EOF
@@ -128,11 +134,12 @@ cmd_build() {
 }
 
 cmd_launch() {
-  local first_launch=0
+  local first_launch=0 version=""
   local -a seeds
   while (( $# )); do
     case $1 in
       --first-launch) first_launch=1; shift ;;
+      --version) [[ ${2-} =~ $VERSION_FORMAT ]] || die "usage: --version X.Y.Z"; version=$2; shift 2 ;;
       --seed) (( $# >= 4 )) || die "usage: --seed KEY -TYPE VALUE, as defaults write takes them"; seeds+=("$2" "$3" "$4"); shift 4 ;;
       *) die "unknown launch option: $1" ;;
     esac
@@ -162,6 +169,9 @@ $others"
   # into an executable of the same team (library validation), so an ad-hoc signature does not run.
   ditto "$DEBUG_APP" "$APP" || die "cannot copy $DEBUG_APP"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist" || die "cannot set the bundle ID"
+  if [[ -n $version ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$APP/Contents/Info.plist" || die "cannot set the version"
+  fi
   codesign -d --extract-certificates="$RUN/app/certs/cert" "$DEBUG_APP" 2>/dev/null
   [[ -s $RUN/app/certs/cert0 ]] || die "the Debug build carries no signing certificate"
   local identity
@@ -192,6 +202,7 @@ $others"
     print -r -- "HOME_DIR=${(q)HOME_DIR}"
     print -r -- "EVIDENCE=${(q)EVIDENCE}"
     print -r -- "LOGS=${(q)LOGS}"
+    print -r -- "IDENTITY=$identity"
     print -r -- "GIT_REV=$GIT_REV"
     print -r -- "GIT_DIRTY=$GIT_DIRTY"
     print -r -- "STARTED=$(date +%s)"
@@ -300,12 +311,14 @@ cmd_state() {
 
 cmd_expect() {
   load_run; require_alive
-  local want=${1:?usage: mentra-verify expect PRESENTATION [SECONDS]} seconds=${2:-10} answer line=""
+  local want=${1:?usage: mentra-verify expect PRESENTATION|FIELD=VALUE [SECONDS]} seconds=${2:-10} answer line=""
+  local field=$want
+  [[ $want == *=* ]] || field="presentation=$want"
   local deadline=$(( SECONDS + seconds ))
   while (( SECONDS <= deadline )); do
     if answer=$(ask_state "$EVIDENCE/.expect-$$.txt" 30); then
       line=${answer%%$'\n'*}
-      if [[ $line == "presentation=$want "* ]]; then
+      if [[ " $line " == *" $field "* ]]; then
         print -r -- "$(date +%H:%M:%S) [expect $want] $line" >> "$EVIDENCE/state.log"
         print -r -- "$line"
         return 0
@@ -314,7 +327,7 @@ cmd_expect() {
     sleep 0.2
   done
   print -r -- "$(date +%H:%M:%S) [expect $want: TIMED OUT] ${line:-no answer}" >> "$EVIDENCE/state.log"
-  die "presentation did not become $want within ${seconds}s; last state: ${line:-no answer}"
+  die "the state did not show $field within ${seconds}s; last state: ${line:-no answer}"
 }
 
 cmd_cmd() {
@@ -431,6 +444,89 @@ cmd_volume() {
   esac
 }
 
+cmd_release() {
+  load_run; require_alive
+  local version=${1-} broken="" seconds=0
+  [[ $version =~ $VERSION_FORMAT ]] || die "usage: mentra-verify release X.Y.Z [--seconds N] [--broken KIND]"
+  shift
+  while (( $# )); do
+    case $1 in
+      --seconds) [[ ${2-} == <-> ]] || die "usage: --seconds N"; seconds=$2; shift 2 ;;
+      --broken) broken=${2-}; shift 2 ;;
+      *) die "unknown release option: $1" ;;
+    esac
+  done
+  [[ $broken == (|missing|tampered|image-signer|app-signer|version) ]] || die "unknown kind of broken release: $broken"
+  stop_release_server
+
+  local folder log=$LOGS/release.log
+  mkdir -p "$RUN/release" && folder=$(mktemp -d "$RUN/release/XXXXXX") || die "cannot create a folder in $RUN/release"
+  local contents=$folder/staging/Mentra.app/Contents dmg=$folder/Mentra-$version.dmg
+  local inside=$version app_signer=$IDENTITY image_signer=$IDENTITY
+  case $broken in
+    version) inside=0.0.1 ;;
+    app-signer) app_signer=- ;;
+    image-signer) image_signer=- ;;
+  esac
+  mkdir -p "$contents/MacOS" "$contents/Resources"
+  cat > "$contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key><string>Mentra</string>
+	<key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>$inside</string>
+	<key>LSUIElement</key><true/>
+</dict>
+</plist>
+EOF
+  head -c 8388608 /dev/urandom > "$contents/Resources/padding"
+  cat > "$folder/standin.c" <<EOF
+#include <stdio.h>
+int main(int argc, char **argv) {
+  FILE *file = fopen("$EVIDENCE/relaunched.txt", "a");
+  return file ? fprintf(file, "$inside opened as %s\n", argv[0]) < 0 : 1;
+}
+EOF
+  {
+    xcrun clang -o "$contents/MacOS/Mentra" "$folder/standin.c" &&
+      codesign --force --sign "$app_signer" --options runtime --timestamp=none "${contents:h}" &&
+      diskutil image create from --format UDZO --volumeName Mentra "$folder/staging" "$dmg" &&
+      codesign --force --sign "$image_signer" --timestamp=none "$dmg"
+  } > "$log" 2>&1 || die "building the stand-in release failed: $log"
+  case $broken in
+    missing) mv "$dmg" "$dmg.unpublished" ;;
+    tampered) head -c 16 /dev/zero | dd of="$dmg" bs=1 seek=$(( $(stat -f %z "$dmg") / 3 )) conv=notrunc 2>> "$log" ;;
+  esac
+
+  nohup python3 "$RELEASE_SERVER" "$folder" "$seconds" > "$folder/port.txt" 2>> "$log" &
+  local pid=$! i port=""
+  disown
+  set_env RELEASE_PID "$pid"
+  for (( i = 0; i < 50; i++ )); do port=$(<"$folder/port.txt"); [[ -n $port ]] && break; sleep 0.1; done
+  [[ -n $port ]] || die "the release server did not start; see $log"
+  cat > "$folder/latest.json" <<EOF
+{
+  "tag_name": "v$version",
+  "html_url": "https://github.com/httpepo/mentra/releases",
+  "assets": [{"name": "Mentra-$version.dmg", "browser_download_url": "http://127.0.0.1:$port/Mentra-$version.dmg"}]
+}
+EOF
+  defaults write "$BUNDLE_ID" update.feed -string "http://127.0.0.1:$port/latest.json"
+  print -r -- "$(date +%H:%M:%S) [release] $version seconds=$seconds broken=${broken:-no}" >> "$EVIDENCE/state.log"
+  print -r -- "release $version${broken:+, broken: $broken,} at http://127.0.0.1:$port/latest.json; find it with: mentra-verify cmd \"update check\""
+}
+
+stop_release_server() {
+  [[ -n ${RELEASE_PID-} ]] || return 0
+  if [[ "$(ps -p "$RELEASE_PID" -o command= 2>/dev/null)" == *"$RELEASE_SERVER $RUN/release/"* ]]; then
+    kill "$RELEASE_PID" && print "stopped the release server (pid $RELEASE_PID)"
+  fi
+  set_env RELEASE_PID ""
+}
+
 cmd_logs() {
   load_run
   [[ -n ${PID-} ]] || die "the run has no pid"
@@ -445,6 +541,7 @@ cmd_stop() {
   local i
 
   if is_ours "${PROBE_PID-}" "$PROBE_BIN"; then kill "$PROBE_PID" && print "stopped the probe (pid $PROBE_PID)"; fi
+  stop_release_server
   if [[ -n ${VOLUME_BEFORE-} ]]; then
     osascript -e "set volume output volume $VOLUME_BEFORE" && print "restored the output volume to $VOLUME_BEFORE"
   fi
@@ -470,7 +567,7 @@ cmd_stop() {
   [[ -n ${APP-} && -d $APP ]] && "$LSREGISTER" -u "$APP" > /dev/null 2>&1
   defaults delete "$BUNDLE_ID" > /dev/null 2>&1
   rm -f "$HOME/Library/Preferences/$BUNDLE_ID.plist"
-  [[ -n ${RUN-} && $RUN == $RUNS/* ]] && rm -rf "$RUN/app" "$RUN/home"
+  [[ -n ${RUN-} && $RUN == $RUNS/* ]] && rm -rf "${RUN:?}/app" "${RUN:?}/home" "${RUN:?}/release"
   rm -f "$CURRENT"
   print -r -- "removed the copy, its home and its preferences; evidence kept in ${EVIDENCE-?}:"
   ls -1 "${EVIDENCE-/nonexistent}" 2>/dev/null | sed 's/^/  /'
@@ -497,6 +594,7 @@ case ${1-help} in
   hook) shift; cmd_hook "$@" ;;
   probe) shift; cmd_probe "$@" ;;
   volume) shift; cmd_volume "$@" ;;
+  release) shift; cmd_release "$@" ;;
   logs) shift; cmd_logs "$@" ;;
   stop) shift; cmd_stop "$@" ;;
   runs) shift; cmd_runs "$@" ;;

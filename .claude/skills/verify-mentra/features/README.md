@@ -19,7 +19,7 @@ This folder is the maintained source for verifying what a Mentra user sees and d
 
 ## Proof and skip reporting
 
-- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`).
+- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`, `update`).
 - Capture the action and the resulting state: the `state.log` line before and after, plus a snapshot of the result. Open each PNG and say what it shows.
 - Pair every visible result with its side effect when the feature has one: files consumed or written in the run's home, preferences in `app.mentra.Mentra.verify`.
 - Record the feature ID and entry point with each artifact.
@@ -45,6 +45,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 - [Agents](./agents.md): Claude Code sessions through Mentra's own hook script, from prompt to session end.
 - [Weather](./weather.md): the weather page for a seeded city, the forecast cache, units and layout.
 - [Shelf and AirDrop](./shelf.md): the drop zones that open when files are dragged to the notch, the Shelf page, and AirDrop.
+- [Updates](./updates.md): finding a new version of Mentra, refusing a bad download, and installing a good one.
 
 ## Not mapped yet
 
