@@ -6,7 +6,7 @@ struct MentraApp: App {
     @AppStorage(Prefs.showMenuBarIcon) private var showMenuBarIcon: Bool
 
     var body: some Scene {
-        MenuBarExtra("Mentra", systemImage: "capsule.inset.filled", isInserted: menuBarIconBinding) {
+        MenuBarExtra("Mentra", image: .menuBarIcon, isInserted: menuBarIconBinding) {
             MenuBarMenu(hub: appDelegate.hub)
         }
     }
