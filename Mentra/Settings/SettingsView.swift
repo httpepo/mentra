@@ -43,6 +43,7 @@ struct SettingsView: View {
         NavigationSplitView {
             List(SettingsPane.allCases, selection: $navigation.pane) { pane in
                 Label(pane.title, systemImage: pane.symbolName).tag(pane)
+                    .badge(pane == .about && hub.updates.state.release != nil ? 1 : 0)
             }
             .navigationSplitViewColumnWidth(180)
         } detail: {
@@ -57,7 +58,7 @@ struct SettingsView: View {
                 case .weather: WeatherSettingsPane(service: hub.weather)
                 case .shelf: ShelfSettingsPane(service: hub.shelf)
                 case .agents: AgentSettingsPane(service: hub.agent)
-                case .about: AboutPane()
+                case .about: AboutPane(service: hub.updates)
                 }
             }
             .navigationTitle((navigation.pane ?? .general).title)
