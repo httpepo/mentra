@@ -1,0 +1,22 @@
+name: New code
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  new-code:
+    name: New code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Test the new code check
+        run: Tools/test-check-new-code.sh
+      - name: Check the new code
+        env:
+          BASE: ${{ github.base_ref }}
+        run: Tools/check-new-code.py "origin/$BASE" HEAD

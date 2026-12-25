@@ -6,6 +6,7 @@ cd "${0:A:h}/.."
 config=${1:-Debug}
 derived=${2:-build/DerivedData}
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+Tools/check-new-code.py || exit 1
 log=$(mktemp -t mentra-build)
 if xcodebuild -project Mentra.xcodeproj -scheme Mentra -configuration "$config" \
      -derivedDataPath "$derived" -destination 'platform=macOS' build > "$log" 2>&1; then
