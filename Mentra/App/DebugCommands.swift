@@ -227,6 +227,7 @@ final class DebugCommands {
             Color(white: 0.92).frame(height: model.metrics.notch.height)
             IslandView(model: model)
         }
+        .environment(\.isDrawnByImageRenderer, true)
         .frame(width: canvas.width, height: canvas.height)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2

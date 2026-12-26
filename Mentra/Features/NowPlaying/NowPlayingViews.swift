@@ -37,6 +37,7 @@ private struct LevelBars: View {
     let tint: Color
     let height: CGFloat
 
+    private static let barWidth: CGFloat = 2.5
     private static let speeds: [Double] = [5.2, 7.7, 6.3, 8.6, 5.8, 7.1]
     /// Waves a second that start from the middle bars while mixing.
     private static let rippleRate = 1.1
@@ -44,19 +45,24 @@ private struct LevelBars: View {
     private static let rippleLag = 0.2
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.14, paused: !isPlaying)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 2) {
-                ForEach(Self.speeds.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(tint)
-                        .frame(width: 2.5, height: height * level(index, at: time))
-                }
+        HStack(spacing: 2) {
+            ForEach(Self.speeds.indices, id: \.self) { index in
+                Capsule()
+                    .fill(tint)
+                    .frame(width: Self.barWidth, height: max(height * level(index, at: 0), Self.barWidth))
+                    .loopedByWindowServer(isPlaying ? [loop(index)] : [])
             }
-            .frame(height: height)
-            .animation(.easeInOut(duration: 0.14), value: time)
         }
-        .animation(.easeOut(duration: 0.3), value: isPlaying)
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+
+    private func loop(_ index: Int) -> LayerLoop {
+        let bothSinesRepeatAfter = 62 * .pi / Self.speeds[index]
+        let period = isMixing ? 1 / Self.rippleRate : bothSinesRepeatAfter
+        let steps = Int((period / 0.14).rounded())
+        let heights = (0...steps).map { height * level(index, at: period * Double($0) / Double(steps)) }
+        return LayerLoop(keyPath: "bounds.size.height", values: heights, period: period)
     }
 
     private func level(_ index: Int, at time: Double) -> CGFloat {
@@ -188,8 +194,8 @@ private struct TrackPanel: View {
                         }
                         .padding(.top, 1)
                         Spacer(minLength: 4)
-                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !service.playback.isPlaying)) { context in
-                            let position = service.playback.position(at: context.date)
+                        SongClock(isPlaying: service.playback.isPlaying) { now in
+                            let position = service.playback.position(at: now)
                             VStack(alignment: .leading, spacing: 7) {
                                 if let lyrics {
                                     LyricLine(line: lyrics.line(at: position), tint: tint)
@@ -213,6 +219,25 @@ private struct TrackPanel: View {
         .animation(.smooth(duration: 0.3), value: lyrics == nil)
         .animation(.smooth(duration: 0.28), value: isShowingQueue)
         .task(id: track.key) { await service.refreshModes() }
+    }
+}
+
+private struct SongClock<Content: View>: View {
+    let isPlaying: Bool
+    @ViewBuilder let content: (Date) -> Content
+    @State private var ticks = 0
+
+    var body: some View {
+        let _ = ticks
+        content(.now)
+            .task(id: isPlaying) {
+                var next = SuspendingClock.now
+                while isPlaying {
+                    next += .milliseconds(100)
+                    guard (try? await Task.sleep(until: next, clock: .suspending)) != nil else { return }
+                    ticks += 1
+                }
+            }
     }
 }
 

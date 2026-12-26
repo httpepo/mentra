@@ -23,7 +23,7 @@ struct LockScreenCard: View {
             let shape = RoundedRectangle(cornerRadius: pt(22), style: .continuous)
             VStack(alignment: .leading, spacing: 0) {
                 header(track)
-                TimelineView(.animation(minimumInterval: 0.25, paused: !playback.isPlaying)) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 3, paused: !playback.isPlaying)) { context in
                     timed(track, at: playback.position(at: context.date))
                 }
                 controls

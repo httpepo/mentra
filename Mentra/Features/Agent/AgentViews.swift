@@ -6,6 +6,12 @@ private extension Color {
     static let agent = Color(red: 0.97, green: 0.56, blue: 0.29)
 }
 
+private extension [LayerLoop] {
+    static let breathe = [LayerLoop(keyPath: "transform.scale", values: [1, 1.2, 1], period: 3),
+                          LayerLoop(keyPath: "opacity", values: [1, 0.3, 1], period: 3)]
+    static let pulse = [LayerLoop(keyPath: "opacity", values: [1, 0.3, 1], period: 2)]
+}
+
 /// The compact island while an agent works: its glyph on the left, and on the right how long the turn has run,
 /// or a raised hand when the agent is waiting on you.
 struct AgentCompactView: View {
@@ -19,7 +25,7 @@ struct AgentCompactView: View {
         } trailing: {
             switch lead?.phase {
             case .working(.needsYou(let message), _)?:
-                NeedsYouMark(size: 13).help(message)
+                NeedsYouMark(size: 13).contentShape(.rect).help(message)
             case .working(_, let since)?:
                 Text(timerInterval: since...Date.distantFuture, countsDown: false)
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -172,7 +178,7 @@ private struct AgentGlyph: View {
         Image(systemName: "sparkle")
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(Color.agent)
-            .symbolEffect(.breathe, isActive: isWorking)
+            .loopedByWindowServer(isWorking ? .breathe : [])
     }
 }
 
@@ -184,7 +190,7 @@ private struct NeedsYouMark: View {
         Image(systemName: "hand.raised.fill")
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(Color.agent)
-            .symbolEffect(.pulse)
+            .loopedByWindowServer(.pulse)
     }
 }
 

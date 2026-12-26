@@ -22,6 +22,17 @@ Each presentation maps to one `IslandSize`, and `NotchMetrics` turns a size into
 
 While the island is expanded, overlays show as a small badge in its header instead of collapsing the panel. Pressing a volume key while reading the weather page does not close it.
 
+## The window server plays the animations that never end
+
+The compact island can stay up all day, with bars that bounce while music plays or a mark that breathes while an agent works. SwiftUI animates inside Mentra. Every frame lays out and commits the whole island, 120 times a second on the display of a MacBook Pro. One moving mark took 10% of a core that way.
+
+`View.loopedByWindowServer(_:)` (`Mentra/Island/WindowServerLoop.swift`) hands the animation over instead. It draws the view once, puts that picture in a `CALayer`, and adds one keyframe animation to the layer for each `LayerLoop`. From then on the window server moves the mark and Mentra sleeps. A loop starts and ends at the look of the still view, so it has no seam. VoiceOver reads the still view, so a mark that says nothing, such as the level bars, needs `.accessibilityHidden(true)`. The pointer passes through the picture, so a mark with a help tag needs a `.contentShape`. When the loops change, the layer first settles from what shows to the new still view, so a pause never makes the bars jump.
+
+- Every animation on the layer needs a key. When one without a key replaces another, the window server leaves the layer still. `CALayer.presentation()` hides the problem, because Mentra computes it without asking the window server.
+- `ImageRenderer` cannot draw AppKit views. The Debug snapshot sets `isDrawnByImageRenderer`, and a looped view then draws itself still in SwiftUI.
+
+A slower `TimelineView` saves little. SwiftUI wakes for every frame of the display while a view updates every 0.25 seconds or more often. Above 0.25 seconds it waits on a timer, which takes a tenth of the CPU time. The lock-screen card therefore updates every third of a second, so that the seconds of its clock also change evenly. The open player needs more updates than that for its progress bar and its lyrics, and it can stay open for minutes under a resting pointer. So `SongClock` changes a piece of SwiftUI state 10 times a second instead. SwiftUI draws each change once and sleeps until the next. The ticks fall at fixed times, which keeps the seconds of the player's clock even.
+
 ## Overlays and live activities
 
 An overlay (`Mentra/Core/Overlay.swift`) is a transient event such as a volume change or AirPods connecting. Every monitor posts to the one `OverlayCenter`. A newer overlay replaces the current one and restarts its timer, so holding a volume key keeps a single overlay alive and updates it in place. Each overlay payload type lives in its feature's folder. The `Overlay` enum only names them.

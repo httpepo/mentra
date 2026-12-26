@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Mentra no longer keeps a CPU core about 10% busy while music plays or a Claude Code session runs. The moving bars and the session's mark look the same and now take 0.5% or less. The open music page takes less than half of what it did. The Now Playing card on the lock screen takes less too. The **Up Next** card and an AutoMix transition still take more for the few seconds they last.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added
