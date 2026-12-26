@@ -107,6 +107,9 @@ final class IslandWindowController {
     }
 
     private var isPointerOverPanel: Bool {
+        #if DEBUG
+        if HiddenCopy.isOn { return false }
+        #endif
         return NSMouseInRect(NSEvent.mouseLocation, panel.frame, false)
     }
 
@@ -123,6 +126,9 @@ final class IslandWindowController {
     }
 
     private func pointerMoved() {
+        #if DEBUG
+        if HiddenCopy.isOn { return }
+        #endif
         guard panel.isVisible else { return }
         let inside = model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
@@ -131,6 +137,9 @@ final class IslandWindowController {
     }
 
     private func clickedElsewhere() {
+        #if DEBUG
+        if HiddenCopy.isOn { return }
+        #endif
         guard model.isExpanded, !model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation) else { return }
         model.collapse()
     }
@@ -208,6 +217,7 @@ final class IslandWindowController {
 extension IslandWindowController {
     /// Debug builds only: whether the sink is the key window, as AppKit reports it.
     var hasKeyFocus: Bool { keySink.isKeyWindow }
+    var window: NSWindow { panel }
 }
 #endif
 

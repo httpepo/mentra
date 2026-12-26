@@ -19,6 +19,9 @@ final class IslandPanel: NSPanel {
         animationBehavior = .none
         ignoresMouseEvents = true
         allowsToolTipsWhenApplicationIsInactive = true
+        #if DEBUG
+        if HiddenCopy.isOn { HiddenCopy.hide(self, layersBelowDesktop: 2) }
+        #endif
     }
 
     override var canBecomeKey: Bool { true }

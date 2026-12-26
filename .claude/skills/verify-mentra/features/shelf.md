@@ -45,4 +45,5 @@ source build/verify/current/run.env && F="$RUN/files" && mkdir -p "$F" && print 
 - `snapshot` draws each tile with the file's Finder icon. QuickLook thumbnails load after a tile appears in the real window, and `ImageRenderer` never waits for them.
 - `drop airDrop` and the **AirDrop** button open the system AirDrop window, which can list nearby people. Run them only with the user's consent, and never click in that window.
 - The shelf is in memory, so each run starts with an empty shelf.
-- Not provable with this skill, because each one needs a person: a real drag from Finder, dragging a file out of the shelf, the AirDrop window, QuickLook thumbnails, the tile's hover button and right-click menu, and the **Settings > Shelf** pane.
+- Not provable with this skill, because each one needs a person: a real drag from Finder, dragging a file out of the shelf, the AirDrop window, and the tile's hover button and right-click menu.
+- `mentra-verify shot NAME` shows the QuickLook thumbnails about a second after the page opens. `mentra-verify cmd "settings shelf"` and `mentra-verify shot NAME settings` show the **Settings > Shelf** pane.
