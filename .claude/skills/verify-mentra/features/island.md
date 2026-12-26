@@ -1,6 +1,6 @@
 # Island presentation and pages
 
-The island is the black shape over the notch. It matches the notch when nothing is happening, grows for an overlay or a live activity, and opens into pages (Now Playing, Weather, Agents) when the user hovers over it or clicks it. While it is open, a new overlay shows as a small badge in its header instead of closing it.
+The island is the black shape over the notch. It matches the notch when nothing is happening, grows for an overlay or a live activity, and opens into pages (Now Playing, Calendar, Weather, Agents, Shelf) when the user hovers over it or clicks it. While it is open, a new overlay shows as a small badge in its header instead of closing it.
 
 ## Sub-features
 
@@ -9,7 +9,7 @@ The island is the black shape over the notch. It matches the notch when nothing 
 - `island-edge` ends sharply: no shadow or other shade around the black shape, at any size.
 - `island-motion` keeps everything inside the black shape while the island grows, shrinks or changes page, and the old content fades out as the new one fades in.
 - `island-open` opens on hover after a short delay, or on click with Expand on Hover off, and closes when the pointer leaves or on a second click.
-- `island-pages` shows Now Playing, plus Weather while the weather page is on, plus Agents while a session is listed, plus Shelf while it holds files, with the page title and one dot per page in the header.
+- `island-pages` shows Now Playing, plus Calendar while the calendar page is on, plus Weather while the weather page is on, plus Agents while a session is listed, plus Shelf while it holds files, with the page title and one dot per page in the header.
 - `island-page-fallback` shows Now Playing when the selected page is not available.
 - `island-badge` shows an overlay as a header badge while the island is open.
 - `island-help-tags` shows a help tag, such as **Output**, when the pointer rests on a button, a page dot, the artwork or a shelf file for about a second and a half.
@@ -33,7 +33,7 @@ Preconditions:
 - **Edge at rest.** Run `mentra-verify shot island-edge-idle`. It prints `island=194x24` on a display without a notch, or about `191x32` on a MacBook Pro's own, then `CLEAN`. Run `mentra-verify cmd "post airPods"`, wait 0.8 s for the island to settle, and run `mentra-verify shot island-edge-card`: `island=414x116` or `418x124`, and `CLEAN`. A shadow prints `HALO`.
 - **Motion (debug stand-in for the pointer, real pixels).** After `mentra-verify expect idle 10`, run `mentra-verify film island-motion-open expand`, then `mentra-verify film island-motion-close collapse`. Do the same with `"post airPods"` and `dismiss`, and with `"drag shelf"` and `"drag end"`. Each prints how the size changed, such as `island=194x24->578x196`, and `CLEAN`. In the sheets, the content sits inside the black shape in every frame.
 - **Hover to open (debug stand-in).** Run `mentra-verify cmd "hover on"`, then `mentra-verify expect expanded.nowPlaying 3`. The state reads `expanded=true hovering=true`. Run `mentra-verify cmd "hover off"`, then `mentra-verify expect idle 3`.
-- **Open a page (debug stand-in).** Run `mentra-verify cmd expand`, `mentra-verify cmd "page weather"`, `mentra-verify expect expanded.weather 5` and `mentra-verify snapshot island-weather`. The header reads `Weather` on the left, with two dots on the right and the second one lit.
+- **Open a page (debug stand-in).** Run `mentra-verify cmd expand`, `mentra-verify cmd "page weather"`, `mentra-verify expect expanded.weather 5` and `mentra-verify snapshot island-weather`. The header reads `Weather` on the left, with three dots on the right and the third one lit.
 - **Unavailable page.** With no agent session listed, run `mentra-verify cmd "page agent"` and `mentra-verify state island-page-fallback`. The state reads `presentation=expanded.nowPlaying`.
 - **Badge while open.** With the island open, run `mentra-verify cmd "post volume"`, `mentra-verify state island-badge` and `mentra-verify snapshot island-badge`. The state stays `expanded.<page>`, and the header shows a speaker symbol and a level bar where the page title was.
 - **Close.** Run `mentra-verify cmd collapse`, then `mentra-verify expect idle 5`.
