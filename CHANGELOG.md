@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The island no longer casts a dark shadow on the windows under it.
+- The red outline for matching the island to your notch shows only while **Red Outline** under **Settings > General** is on, and it starts off. Before, opening Settings drew the outline, and closing the window left it on the island.
+
+### Fixed
+
+- The music page no longer shows outside the black island for a moment while the island opens or closes. The other pages, the AirPods card and the drop zones no longer do either. What the island showed before now fades out instead of vanishing.
+- Mentra no longer keeps a CPU core about 10% busy while music plays or a Claude Code session runs. The moving bars and the session's mark look the same and now take 0.5% or less. The open music page takes less than half of what it did. The Now Playing card on the lock screen takes less too. The **Up Next** card and an AutoMix transition still take more for the few seconds they last.
+- Moving the pointer elsewhere on the screen no longer costs Mentra about 5% of a core.
+- Help tags now show when the pointer rests on the island's buttons, page dots, artwork and shelf files. They showed only while Mentra's own settings window was in front.
+- With **Hide in Full Screen** on, the island opens again when you leave full screen with the pointer on the notch. While the island is hidden, Mentra no longer follows the pointer.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

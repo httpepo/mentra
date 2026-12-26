@@ -18,6 +18,10 @@ final class IslandPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         animationBehavior = .none
         ignoresMouseEvents = true
+        allowsToolTipsWhenApplicationIsInactive = true
+        #if DEBUG
+        if HiddenCopy.isOn { HiddenCopy.hide(self, layersBelowDesktop: 2) }
+        #endif
     }
 
     override var canBecomeKey: Bool { true }
@@ -26,6 +30,9 @@ final class IslandPanel: NSPanel {
 
 final class IslandHostingView: NSHostingView<IslandView> {
     private let model: IslandModel
+    var onPointerEnteringWindow: () -> Void = {}
+    private lazy var wholeWindow = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                                  owner: self)
 
     init(model: IslandModel) {
         self.model = model
@@ -40,6 +47,19 @@ final class IslandHostingView: NSHostingView<IslandView> {
     required init?(coder: NSCoder) { fatalError() }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(wholeWindow) { addTrackingArea(wholeWindow) }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea === wholeWindow { onPointerEnteringWindow() } else { super.mouseEntered(with: event) }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea !== wholeWindow { super.mouseExited(with: event) }
+    }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         draggingUpdated(sender)

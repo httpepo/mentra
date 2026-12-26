@@ -19,9 +19,6 @@ final class Hub {
     @ObservationIgnored let hud: HUDService
     @ObservationIgnored let system: SystemMonitors
 
-    /// True while the notch calibration controls are on screen, so the island outlines the closed notch.
-    var isCalibrating = false
-
     init() {
         let overlays = OverlayCenter()
         self.overlays = overlays

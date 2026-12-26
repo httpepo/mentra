@@ -14,5 +14,8 @@ while read -r local_ref local_oid remote_ref remote_oid; do
     *) continue ;;
   esac
   "$root/Tools/check-branch-name.sh" "${remote_ref#refs/heads/}" || status=1
+  if [ -x "$root/Tools/check-new-code.py" ]; then
+    "$root/Tools/check-new-code.py" origin/main "$local_oid" || status=1
+  fi
 done
 exit $status

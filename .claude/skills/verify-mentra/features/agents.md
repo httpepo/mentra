@@ -37,7 +37,7 @@ Preconditions:
 ```
 
 - **Inbox installed.** Source the run's paths with `source build/verify/current/run.env`, then run `ls "$HOME_DIR/Library/Application Support/Mentra/agent"`. It lists `events`, `mentra-agent-hook.sh` and `mentra.pid`, and `cat "$HOME_DIR/Library/Application Support/Mentra/agent/mentra.pid"` prints the run's pid.
-- **Prompt submitted (real path).** Run `mentra-verify hook 1-prompt.json`, `mentra-verify expect activity.agent 5` and `mentra-verify snapshot agent-working-compact`. The hook prints `delivered …; Mentra read and deleted the event file`. The render shows the compact island with an orange sparkle on the left and the elapsed time, such as `0:01`, on the right.
+- **Prompt submitted (real path).** Run `mentra-verify hook 1-prompt.json`, `mentra-verify expect activity.agent 5` and `mentra-verify snapshot agent-working-compact`. The hook prints `delivered …; Mentra read and deleted the event file`. The render shows the compact island with an orange sparkle on the left and the elapsed time, such as `0:01`, on the right. Run `mentra-verify moves agent-working-moves left`, which prints `MOVES`: the sparkle breathes.
 - **Tool in use.** Run `mentra-verify hook 2-edit.json`, `mentra-verify cmd expand`, `mentra-verify expect expanded.agent 5` and `mentra-verify snapshot agent-working`. The island opens on the Agents page by itself, and the header shows three dots with the third one lit. The row reads `verify-project` over `Editing IslandView.swift`, with an orange sparkle and the elapsed time.
 - **Needs approval.** Run `mentra-verify hook 3-permission.json` and `mentra-verify snapshot agent-needs-you`. The row shows an orange hand and `Claude needs your permission to use Bash` in orange.
 - **Turn done.** Run `mentra-verify hook 4-stop.json` and `mentra-verify snapshot agent-done`. The row shows a green check, `Done`, and the turn's length, such as `13s`.
@@ -48,7 +48,7 @@ Preconditions:
 ## Gotchas
 
 - `hook` needs the `agent.claudeCode` seed. Without it there is no script and no pid file, and the script delivers nothing.
-- The island stays open from **Tool in use** to **Session ends**. A click anywhere outside it during that time closes it, so **Session ends** then reads `idle` instead of `expanded.nowPlaying`. Run `mentra-verify cmd expand` and repeat the step, and report the interference.
+- The island stays open from **Tool in use** to **Session ends**. In a copy launched with `--visible`, a click anywhere outside it during that time closes it, so **Session ends** then reads `idle` instead of `expanded.nowPlaying`. Run `mentra-verify cmd expand` and repeat the step, and report the interference.
 - `agent-toggle` and `agent-bring-to-front` need clicks. With the run's HOME, the toggle would write `<run>/home/.claude/settings.json`. Never turn Claude Code on or off in the user's own Mentra.
 - The hook posts the Darwin notification `app.mentra.agent`. The user's own Mentra receives it as well, and drains its own inbox, which this run never writes to.
 - The user's own Claude Code sessions, this one included, write to the user's inbox and never reach the copy.

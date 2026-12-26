@@ -2,7 +2,6 @@ import ServiceManagement
 import SwiftUI
 
 struct GeneralSettingsPane: View {
-    let hub: Hub
     @AppStorage(Prefs.expandOnHover) private var expandOnHover: Bool
     @AppStorage(Prefs.haptics) private var haptics: Bool
     @AppStorage(Prefs.hideInFullscreen) private var hideInFullscreen: Bool
@@ -10,6 +9,7 @@ struct GeneralSettingsPane: View {
     @AppStorage(Prefs.screens) private var screens: ScreenChoice
     @AppStorage(Prefs.notchWidthAdjust) private var widthAdjust: Double
     @AppStorage(Prefs.notchHeightAdjust) private var heightAdjust: Double
+    @AppStorage(Prefs.showNotchOutline) private var showNotchOutline: Bool
     @AppStorage(Prefs.showMenuBarIcon) private var showMenuBarIcon: Bool
     @AppStorage(Prefs.keepDisplayAwake) private var keepDisplayAwake: Bool
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -31,6 +31,7 @@ struct GeneralSettingsPane: View {
             }
 
             Section {
+                Toggle("Red Outline", isOn: $showNotchOutline)
                 LabeledContent("Width") {
                     Slider(value: $widthAdjust, in: -30...30, step: 1)
                     Text(widthAdjust, format: .number.sign(strategy: .always(includingZero: false)))
@@ -48,10 +49,8 @@ struct GeneralSettingsPane: View {
             } header: {
                 Text("Notch Size")
             } footer: {
-                Text("Nudge the island until the red outline matches your notch exactly.")
+                Text("Turn on the red outline, then nudge the island until the outline matches your notch exactly.")
             }
-            .onAppear { hub.isCalibrating = true }
-            .onDisappear { hub.isCalibrating = false }
 
             Section("App") {
                 Toggle("Launch at Login", isOn: $launchAtLogin)

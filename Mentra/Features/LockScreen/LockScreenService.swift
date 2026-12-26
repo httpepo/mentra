@@ -41,6 +41,7 @@ final class LockScreenService {
         guard let screen else { return }
         let panel = LockScreenPanel(nowPlaying: nowPlaying)
         panel.level = .floating
+        if HiddenCopy.isOn { HiddenCopy.hide(panel, layersBelowDesktop: 4) }
         panel.place(CardGeometry(screen: screen.frame, offset: LockScreenSettings.current.offset))
         panel.orderFrontRegardless()
         preview = panel

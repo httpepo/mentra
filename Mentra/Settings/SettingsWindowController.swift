@@ -33,7 +33,19 @@ final class SettingsWindowController {
             window.center()
             self.window = window
         }
+        #if DEBUG
+        if HiddenCopy.isOn, let window {
+            HiddenCopy.hide(window, layersBelowDesktop: 3)
+            return window.orderFrontRegardless()
+        }
+        #endif
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
 }
+
+#if DEBUG
+extension SettingsWindowController {
+    var visibleWindow: NSWindow? { window.flatMap { $0.isVisible ? $0 : nil } }
+}
+#endif

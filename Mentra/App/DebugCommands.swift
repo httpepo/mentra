@@ -34,6 +34,14 @@ final class DebugCommands {
     private let hub: Hub
     private let islands: () -> [IslandWindowController]
     private var observer: NSObjectProtocol?
+    private weak var followed: IslandModel?
+    private var shown: Shown?
+    private var changes = 0
+
+    private struct Shown: Equatable {
+        let presentation: IslandModel.Presentation
+        let overlay: Overlay?
+    }
 
     init(hub: Hub, islands: @escaping () -> [IslandWindowController]) {
         self.hub = hub
@@ -44,6 +52,21 @@ final class DebugCommands {
             guard let command = note.object as? String else { return }
             MainActor.assumeIsolated { self?.run(command) }
         }
+        ForgottenCopy.quitInTime()
+    }
+
+    private func countChanges(of model: IslandModel) {
+        followed = model
+        let now = withObservationTracking {
+            Shown(presentation: model.presentation, overlay: hub.overlays.current)
+        } onChange: { [weak self, weak model] in
+            Task { @MainActor in
+                guard let self, let model, self.followed === model else { return }
+                self.countChanges(of: model)
+            }
+        }
+        if let shown, shown != now { changes += 1 }
+        shown = now
     }
 
     private func run(_ command: String) {
@@ -53,6 +76,33 @@ final class DebugCommands {
         let model = island?.model
         switch parts.first {
         case "snapshot": if let model { snapshot(model, to: argument) }
+        case "shot":
+            let fields = argument.split(separator: " ", maxSplits: 1).map(String.init)
+            let window = fields.first == "settings" ? SettingsWindowController.shared.visibleWindow : island?.window
+            guard fields.count == 2, let window else { return NSLog("Mentra debug: shot needs island|settings PATH, with that window open") }
+            WindowCapture.shot(of: window, to: fields[1])
+        case "film":
+            let fields = argument.split(separator: "|", maxSplits: 3).map(String.init)
+            guard fields.count == 4, let seconds = Double(fields[1]), let framesPerSecond = Int32(fields[2]), let island else {
+                return NSLog("Mentra debug: film needs FOLDER|SECONDS|FRAMES PER SECOND|COMMAND")
+            }
+            WindowCapture.film(island.window, into: fields[0], seconds: seconds, framesPerSecond: framesPerSecond) { [weak self] in
+                self?.run(fields[3])
+            }
+        case "settings":
+            if argument == "close" {
+                SettingsWindowController.shared.visibleWindow?.performClose(nil)
+            } else if let pane = SettingsPane(rawValue: argument) {
+                SettingsWindowController.shared.show(pane: pane)
+            } else {
+                NSLog("Mentra debug: settings needs close|\(SettingsPane.allCases.map(\.rawValue).joined(separator: "|"))")
+            }
+        case "pref":
+            let fields = argument.split(separator: " ", maxSplits: 1).map(String.init)
+            guard fields.count == 2, Bundle.main.bundleIdentifier != "app.mentra.Mentra" else {
+                return NSLog("Mentra debug: pref needs KEY VALUE, and never writes the user's own preferences")
+            }
+            UserDefaults.standard.set(Bool(fields[1]) ?? Double(fields[1]) ?? fields[1], forKey: fields[0])
         case "post":
             if let overlay = Overlay.samples.first(where: { $0.kind.rawValue == argument }) {
                 hub.overlays.post(overlay, force: true)
@@ -133,7 +183,8 @@ final class DebugCommands {
             default: NSLog("Mentra debug: update needs check|download|cancel|restart")
             }
         case "state":
-            let line = (model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)" } ?? "no island") + " update=\(updateState)\n"
+            if let model, followed !== model { countChanges(of: model) }
+            let line = (model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) changes=\(changes) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)" } ?? "no island") + " update=\(updateState)\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)
@@ -154,7 +205,7 @@ final class DebugCommands {
             QueueAbilities.names.filter { upNext.abilities.contains($0.ability) }.map(\.name)
         } ?? []
         let transition = track?.transition.map { String(format: "%.1f-%.1f/%d", $0.start, $0.end, $0.style) } ?? "none"
-        return "track=\"\(track?.title ?? "")\" queue=\(nowPlaying.upNext?.items.count ?? 0) "
+        return "playing=\(nowPlaying.playback.isPlaying) track=\"\(track?.title ?? "")\" queue=\(nowPlaying.upNext?.items.count ?? 0) "
             + "abilities=\(abilities.isEmpty ? "none" : abilities.joined(separator: ",")) "
             + "quality=\(track?.quality?.title ?? "none") transition=\(transition) "
             + "inTransition=\(track?.isInTransition ?? false)"
@@ -227,6 +278,7 @@ final class DebugCommands {
             Color(white: 0.92).frame(height: model.metrics.notch.height)
             IslandView(model: model)
         }
+        .environment(\.isDrawnByImageRenderer, true)
         .frame(width: canvas.width, height: canvas.height)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2

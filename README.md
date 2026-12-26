@@ -154,6 +154,8 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/make-icon.swift` | Redraws the app icon and the menu bar icon into the asset catalog. |
 | `Tools/check-branch-name.sh <branch>` | Fails unless a branch is `main` or `<type>/<what-it-changes>`, such as `feat/shelf-airdrop`, with the type `feat`, `fix`, `chore` or `epic`. It also rejects the random name a Claude Code session starts with. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
 | `Tools/test-check-branch-name.sh` | Tests `Tools/check-branch-name.sh` on the branches of past pull requests and on names it must accept. The **Branch name** check runs it first. |
+| `Tools/check-new-code.py [BASE [COMMIT]]` | Fails when a change adds a comment to the code, a word to an old comment, or a SwiftUI animation that never ends. It compares the files on disk with the point where the branch left `origin/main`, or `COMMIT` with `BASE`. `Tools/build.sh`, the pre-push hook in `.githooks` and the **New code** check on pull requests run it. It needs Python 3, which comes with Xcode. |
+| `Tools/test-check-new-code.sh` | Tests `Tools/check-new-code.py` on past commits and on small changes. The **New code** check runs it first. |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the island works and why it is built that way.
 

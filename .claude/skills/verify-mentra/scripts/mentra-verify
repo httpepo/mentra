@@ -13,7 +13,8 @@ VERIFY_ROOT=$REPO/build/verify
 RUNS=$VERIFY_ROOT/runs
 CURRENT=$VERIFY_ROOT/current
 BUNDLE_ID=app.mentra.Mentra.verify
-DEBUG_APP=$REPO/build/DerivedData/Build/Products/Debug/Mentra.app
+OWN_APP=${REPO:A}/build/DerivedData/Build/Products/Debug/Mentra.app
+DEBUG_APP=${${MENTRA_VERIFY_APP:-$OWN_APP}:A}
 SEND=$REPO/Tools/mentra-debug.sh
 PROBE_BIN=$VERIFY_ROOT/bin/NowPlayingProbe
 RELEASE_SERVER=$SCRIPT_DIR/release-server.py
@@ -28,9 +29,9 @@ usage() {
 mentra-verify <command>
 
   build                          Build the Debug app with Tools/build.sh
-  launch [--first-launch] [--version X.Y.Z] [--seed KEY -TYPE VALUE]...
-                                 Copy the Debug build into a new run, isolate it and start it; --version makes it
-                                 say it is X.Y.Z
+  launch [--visible] [--first-launch] [--version X.Y.Z] [--seed KEY -TYPE VALUE]...
+                                 Copy the Debug build into a new run, isolate it and start it behind the desktop
+                                 picture; --visible puts it over the notch; --version makes it say it is X.Y.Z
   doctor                         Read-only health check of the active run
   state [LABEL]                  Print the island's state and log it to evidence/state.log
   expect PRESENTATION [SECONDS]  Wait until the state shows presentation=PRESENTATION
@@ -38,7 +39,16 @@ mentra-verify <command>
   cmd "COMMAND"                  Send one debug command (see Mentra/App/DebugCommands.swift)
   snapshot NAME                  Render the island to evidence/NAME.png
   windows [NAME]                 List the instance's windows; with NAME, save to evidence/NAME.txt
-  shot NAME                      Capture the island window's real pixels (needs the user's consent)
+  shot NAME [settings]           Capture the real pixels of the island, or of the open settings window, to
+                                 evidence/NAME.png; fails when something shows around the island
+  film NAME "COMMAND" [SECONDS]  Film the island at up to 120 frames a second while COMMAND runs, to evidence/NAME/ and
+                                 a sheet in evidence/NAME.png; fails when something shows outside the island, nothing
+                                 changes or a part of the animation is missing (default 1 s, at most 5)
+  moves NAME [left|right|anywhere] [SECONDS]
+                                 Film the island without touching it; fails when nothing on that half moves
+                                 (default anywhere for 2 s, at most 5)
+  cpu [SECONDS] [LABEL]          Measure what the instance costs in the state it shows (default 6 s); fails when the
+                                 island shows anything else meanwhile
   hook FILE|-                    Run a Claude Code hook payload through the instance's hook script
   probe [SECONDS] [OPTIONS]      Publish the fake Now Playing track (Tools/NowPlayingProbe): --artwork, --queue,
                                  --format lossless|hires|atmos, --transition, --elapsed SECONDS
@@ -83,7 +93,7 @@ is_ours() {
 }
 
 require_alive() {
-  is_ours "${PID-}" "${EXE-}" || die "the instance (pid ${PID:-?}) is not running; see $LOGS/stderr.log, then: mentra-verify stop"
+  is_ours "${PID-}" "${EXE-}" || die "the instance (pid ${PID:-?}) is not running; a copy quits by itself an hour after launch, or see $LOGS/stderr.log. Then: mentra-verify stop"
 }
 
 # Every running Mentra built with the debug channel, as "pid<TAB>executable". Release builds have none.
@@ -91,7 +101,7 @@ debug_listeners() {
   local pid exe
   ps -axo pid=,comm= | awk '{ pid = $1; sub(/^[ \t]*[0-9]+[ \t]+/, ""); if ($0 ~ /\/Contents\/MacOS\/Mentra$/) print pid "\t" $0 }' |
     while IFS=$'\t' read -r pid exe; do
-      if [[ -e ${exe:h}/Mentra.debug.dylib ]] || strings -a "$exe" 2>/dev/null | grep -q 'app\.mentra\.debug'; then
+      if strings -a "$exe" "${exe:h}"/Mentra.debug.dylib(N) 2>/dev/null | grep -qx 'app\.mentra\.debug'; then
         print -r -- "$pid	$exe"
       fi
     done
@@ -109,6 +119,10 @@ new_dialogs() {
   for id in ${=$(dialog_ids)}; do
     [[ " ${DIALOGS_AT_LAUNCH-} " == *" $id "* ]] || print -n -- "$id "
   done
+}
+
+source_newer_than_build() {
+  [[ $DEBUG_APP == $OWN_APP ]] && find "$REPO/Mentra" -name '*.swift' -newer "$DEBUG_APP/Contents/MacOS/Mentra.debug.dylib" -print -quit
 }
 
 # MARK: Debug channel
@@ -129,15 +143,25 @@ ask_state() {
 
 # MARK: Commands
 
+tool() {
+  local source=$SCRIPT_DIR/$1.swift binary=$VERIFY_ROOT/bin/$1
+  if [[ ! -x $binary || $source -nt $binary ]]; then
+    mkdir -p "${binary:h}"
+    xcrun swiftc -O -o "$binary" "$source" > "$LOGS/$1-build.log" 2>&1 || die "building $1 failed: $LOGS/$1-build.log"
+  fi
+  print -r -- "$binary"
+}
+
 cmd_build() {
   "$REPO/Tools/build.sh" Debug || die "the Debug build failed (Tools/build.sh printed the log path)"
 }
 
 cmd_launch() {
-  local first_launch=0 version=""
+  local first_launch=0 visible=0 version=""
   local -a seeds
   while (( $# )); do
     case $1 in
+      --visible) visible=1; shift ;;
       --first-launch) first_launch=1; shift ;;
       --version) [[ ${2-} =~ $VERSION_FORMAT ]] || die "usage: --version X.Y.Z"; version=$2; shift 2 ;;
       --seed) (( $# >= 4 )) || die "usage: --seed KEY -TYPE VALUE, as defaults write takes them"; seeds+=("$2" "$3" "$4"); shift 4 ;;
@@ -151,9 +175,11 @@ cmd_launch() {
     die "an earlier run is still recorded at $CURRENT; clean it up first: mentra-verify stop"
   fi
   [[ -d $DEBUG_APP ]] || die "no Debug build at $DEBUG_APP; build it first: mentra-verify build"
-  local others
+  local newer others
+  newer=$(source_newer_than_build)
+  [[ -z $newer ]] || die "${newer#$REPO/} changed after the Debug build, so a run would test older code; build it again: mentra-verify build"
   others=$(debug_listeners)
-  [[ -z $others ]] || die "these Debug builds of Mentra are running and listen on the same debug channel, so a run would drive them too. Ask the user to quit them; never kill them yourself:
+  [[ -z $others ]] || die "these Debug builds of Mentra are running and listen on the same debug channel, so a run would drive them too. Ask the user to quit them; never kill them yourself. One under build/verify is a hidden copy that nobody can see to quit; it quits by itself an hour after its launch:
 $others"
 
   RUN=$RUNS/$(date +%Y%m%d-%H%M%S)
@@ -186,14 +212,26 @@ $others"
   # With the player shortcuts on, the copy's open Now Playing page takes keyboard focus from the user's app. They
   # start off; a run that checks them seeds music.shortcutsEnabled true.
   defaults write "$BUNDLE_ID" music.shortcutsEnabled -bool false
+  defaults write "$BUNDLE_ID" music.leftButton -string none
+  defaults write "$BUNDLE_ID" island.haptics -bool false
+  defaults write "$BUNDLE_ID" lockScreen.showCard -bool false
+  defaults write "$BUNDLE_ID" debug.quitAfter -int 3600
+  if (( ! visible )); then
+    defaults write "$BUNDLE_ID" debug.hidden -bool true
+    defaults write "$BUNDLE_ID" app.showMenuBarIcon -bool false
+  fi
   local i
   for (( i = 1; i <= ${#seeds}; i += 3 )); do
     defaults write "$BUNDLE_ID" "${seeds[i]}" "${seeds[i+1]}" "${seeds[i+2]}" || die "cannot seed ${seeds[i]}"
     print -r -- "${seeds[i]} ${seeds[i+1]} ${seeds[i+2]}" >> "$EVIDENCE/seeds.txt"
   done
 
-  GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
-  GIT_DIRTY=$(git -C "$REPO" status --porcelain --untracked-files=no | wc -l | tr -d ' ')
+  GIT_REV=""
+  BUILD="not this checkout's build"
+  if [[ $DEBUG_APP == $OWN_APP ]]; then
+    GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
+    BUILD="$GIT_REV with $(git -C "$REPO" status --porcelain | wc -l | tr -d ' ') changed files"
+  fi
   DIALOGS_AT_LAUNCH=$(dialog_ids)
   {
     print -r -- "RUN=${(q)RUN}"
@@ -203,8 +241,10 @@ $others"
     print -r -- "EVIDENCE=${(q)EVIDENCE}"
     print -r -- "LOGS=${(q)LOGS}"
     print -r -- "IDENTITY=$identity"
+    print -r -- "DEBUG_APP=${(q)DEBUG_APP}"
+    print -r -- "BUILD=${(q)BUILD}"
     print -r -- "GIT_REV=$GIT_REV"
-    print -r -- "GIT_DIRTY=$GIT_DIRTY"
+    print -r -- "VISIBLE=$visible"
     print -r -- "STARTED=$(date +%s)"
     print -r -- "DIALOGS_AT_LAUNCH=${(q)DIALOGS_AT_LAUNCH}"
   } > "$RUN/run.env"
@@ -229,10 +269,11 @@ $others"
   lines=(${(f)answer})
   print -r -- "$(date +%H:%M:%S) [ready] ${lines[1]}" >> "$EVIDENCE/state.log"
 
-  print -r -- "READY pid=$PID build=$GIT_REV run=$RUN"
+  print -r -- "READY pid=$PID run=$RUN"
+  print -r -- "testing: $DEBUG_APP ($BUILD)"
   print -r -- "state: ${lines[1]}"
   (( ${#lines} == 1 )) || print -r -- "WARNING: ${#lines} instances answered; run: mentra-verify doctor"
-  swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island' || print "WARNING: no island window yet; run: mentra-verify doctor"
+  swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island ' || print "WARNING: no island window yet; run: mentra-verify doctor"
   local fresh
   fresh=$(new_dialogs)
   [[ -z $fresh ]] || print -r -- "WARNING: a system dialog opened during launch ($fresh). Do not answer it; tell the user what it asks."
@@ -254,11 +295,14 @@ cmd_doctor() {
   [[ $bid == "$BUNDLE_ID" ]] && pass "bundle ID $bid (preferences domain $BUNDLE_ID)" || fail "bundle ID is '$bid', not $BUNDLE_ID"
   codesign --verify --strict "$APP" 2>/dev/null && pass "the copy's signature verifies" || fail "the copy's signature does not verify"
   if cmp -s "$APP/Contents/MacOS/Mentra.debug.dylib" "$DEBUG_APP/Contents/MacOS/Mentra.debug.dylib"; then
-    pass "the copy matches the current Debug build (from $GIT_REV, $GIT_DIRTY changed files)"
+    pass "the copy is $DEBUG_APP ($BUILD)"
   else
-    warn "the Debug build changed since launch; stop and relaunch to test the new build"
+    warn "$DEBUG_APP changed since launch; stop and relaunch to test the new build"
   fi
-  [[ $(git -C "$REPO" rev-parse --short HEAD) == "$GIT_REV" ]] || warn "HEAD moved since launch (launched from $GIT_REV)"
+  local newer
+  newer=$(source_newer_than_build)
+  [[ -z $newer ]] || warn "${newer#$REPO/} changed after this build; build, stop and relaunch to test it"
+  [[ -z $GIT_REV || $(git -C "$REPO" rev-parse --short HEAD) == "$GIT_REV" ]] || warn "HEAD moved since launch (launched from $GIT_REV)"
 
   local listeners others
   listeners=$(debug_listeners)
@@ -277,11 +321,16 @@ $others"
     elif (( count == 1 )); then pass "exactly one instance answers: $answer"
     else fail "$count instances answered on the debug channel"; fi
 
-    local island
-    island=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island')
-    if [[ $island == *"onscreen=1"* && $island == *" y=0 "* ]]; then pass "island window on screen at the top: $island"
-    elif [[ -n $island ]]; then warn "island window exists but is not on screen (Hide in Full Screen with a full-screen Space?): $island"
+    local islands
+    islands=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID" | grep 'role=island ')
+    if [[ $islands == *"onscreen=1"* && $islands == *" y=0 "* ]]; then pass "island window on screen at the top: $islands"
+    elif [[ -n $islands ]]; then warn "island window exists but is not on screen (Hide in Full Screen with a full-screen Space?): $islands"
     else fail "no island window for pid $PID"; fi
+    if [[ $islands == *"onscreen=1"* ]]; then
+      if (( VISIBLE )); then warn "the copy covers the user's own island; stop it soon"
+      elif [[ $islands == *"hidden=0"* ]]; then fail "the desktop picture does not cover the copy, so the user can see it; stop it"
+      else pass "the desktop picture covers the copy"; fi
+    fi
   fi
 
   local real_pid="$HOME/Library/Application Support/Mentra/agent/mentra.pid"
@@ -362,17 +411,93 @@ cmd_windows() {
 
 cmd_shot() {
   load_run; require_alive
-  [[ -n ${1-} ]] || die "usage: mentra-verify shot NAME"
-  [[ ${MENTRA_VERIFY_ALLOW_SCREENCAPTURE-} == 1 ]] ||
-    die "shot runs screencapture, which can open a macOS prompt ('… is requesting to bypass the system private window picker …') that only the user may answer. Use snapshot, or ask the user first and then set MENTRA_VERIFY_ALLOW_SCREENCAPTURE=1."
-  local id
-  id=$(swift "$SCRIPT_DIR/windows.swift" pid "$PID" | awk '/role=island/ { sub(/^id=/, "", $1); print $1; exit }')
-  [[ -n $id ]] || die "no island window to capture"
-  screencapture -x -o -l "$id" "$EVIDENCE/$1.png" || die "screencapture failed"
-  print -r -- "$EVIDENCE/$1.png"
-  local fresh
-  fresh=$(new_dialogs)
-  [[ -z $fresh ]] || print -r -- "WARNING: a system dialog is open since this run started ($fresh); tell the user, don't answer it."
+  local name=${1-} subject=${2:-island} pixels verdict rc i
+  [[ -n $name && $subject == (island|settings) ]] || die "usage: mentra-verify shot NAME [settings]"
+  pixels=$(tool pixels) || exit 1
+  local out=$EVIDENCE/$name.png
+  rm -f "$out" "$out.err"
+  send "shot $subject $out"
+  for (( i = 0; i < 50; i++ )); do
+    [[ -s $out.err ]] && die "shot failed: $(<"$out.err")"
+    [[ -s $out ]] && break
+    sleep 0.1
+  done
+  [[ -s $out ]] || die "no shot after 5 s; is the $subject window open?"
+  print -r -- "$out"
+  [[ $subject == settings ]] && return 0
+  verdict=$("$pixels" shot "$out"); rc=$?
+  print -r -- "$(date +%H:%M:%S) [shot $name] ${verdict//$'\n'/ | }" >> "$EVIDENCE/state.log"
+  print -r -- "$verdict"
+  return $rc
+}
+
+record_film() {
+  local folder=$1 seconds=$2 rate=$3 command=$4 i
+  [[ $seconds == <->(|.<->) ]] && (( seconds > 0 && seconds <= 5 )) || die "a film takes up to 5 seconds, not '$seconds'"
+  [[ ! -e $folder ]] || die "a film named ${folder:t} exists in this run; give this one another name"
+  mkdir -p "$folder"
+  send "film $folder|$seconds|$rate|$command"
+  for (( i = 0; i < 300; i++ )); do
+    [[ -s $folder/err ]] && die "film failed: $(<"$folder/err")"
+    [[ -e $folder/done ]] && return
+    sleep 0.1
+  done
+  die "no film after 30 s; run: mentra-verify doctor"
+}
+
+judge_film() {
+  local name=$1 label=$2 verdict rc
+  shift 2
+  verdict=$("$@"); rc=$?
+  print -r -- "$(date +%H:%M:%S) $label | ${verdict//$'\n'/ | }" >> "$EVIDENCE/state.log"
+  print -r -- "$verdict"
+  [[ -f $EVIDENCE/$name.png ]] && print -r -- "$EVIDENCE/$name.png"
+  return $rc
+}
+
+cmd_film() {
+  load_run; require_alive
+  local name=${1-} command=${2-} seconds=${3:-1} pixels
+  [[ -n $name && -n $command ]] || die "usage: mentra-verify film NAME \"COMMAND\" [SECONDS]"
+  pixels=$(tool pixels) || exit 1
+  record_film "$EVIDENCE/$name" "$seconds" 120 "$command"
+  judge_film "$name" "[film $name] $command" "$pixels" film "$EVIDENCE/$name" "$EVIDENCE/$name.png"
+}
+
+cmd_moves() {
+  load_run; require_alive
+  local name=${1-} side=${2:-anywhere} seconds=${3:-2} pixels shown
+  [[ -n $name && $side == (left|right|anywhere) ]] || die "usage: mentra-verify moves NAME [left|right|anywhere] [SECONDS]"
+  pixels=$(tool pixels) || exit 1
+  record_film "$EVIDENCE/$name" "$seconds" 20 "state $EVIDENCE/$name/state.txt"
+  shown=$(<"$EVIDENCE/$name/state.txt")
+  print -r -- "state: $shown"
+  judge_film "$name" "[moves $name] $side | $shown" "$pixels" moves "$EVIDENCE/$name" "$EVIDENCE/$name.png" "$side"
+}
+
+shown_now() {
+  local answer
+  answer=$(ask_state "$EVIDENCE/.cpu-$$.txt" 50) || die "no answer to state within 5 s; run: mentra-verify doctor"
+  answer=${answer%%$'\n'*}
+  [[ $answer == *" changes="*" playing="* ]] || die "this build's state has no changes= and playing=, so an overlay or a pause during the measurement would go unnoticed; give it this checkout's Mentra/App/DebugCommands.swift"
+  print -r -- "${answer%% queue=*}"
+}
+
+cmd_cpu() {
+  load_run; require_alive
+  local seconds=${1:-6} label=${2:-cpu} meter before after line
+  [[ $seconds == <-> ]] || die "usage: mentra-verify cpu [SECONDS] [LABEL]"
+  meter=$(tool cpu) || exit 1
+  local age=$(( $(date +%s) - STARTED ))
+  (( age >= 12 )) || sleep $(( 12 - age ))
+  before=$(shown_now) || exit 1
+  line=$("$meter" "$PID" "$seconds") || die "could not measure pid $PID"
+  after=$(shown_now) || exit 1
+  [[ $before == "$after" ]] || die "the island changed while measuring, so the numbers belong to no single state; repeat it
+before: $before
+after:  $after"
+  print -r -- "$(date +%H:%M:%S) [$label] $line $before" >> "$EVIDENCE/state.log"
+  print -r -- "$line $before"
 }
 
 cmd_hook() {
@@ -410,13 +535,16 @@ cmd_probe() {
     xcrun swiftc -O -o "$PROBE_BIN" "$source" > "$LOGS/probe-build.log" 2>&1 || die "building NowPlayingProbe failed: $LOGS/probe-build.log"
   fi
   is_ours "${PROBE_PID-}" "$PROBE_BIN" && die "a probe already runs (pid $PROBE_PID)"
-  nohup "$PROBE_BIN" "$seconds" "${@:2}" >> "$LOGS/probe.log" 2>&1 &
+  local log=$LOGS/probe.log published
+  touch "$log"
+  published=$(grep -c '^publishing' "$log")
+  nohup "$PROBE_BIN" "$seconds" "${@:2}" >> "$log" 2>&1 &
   local pid=$! i
   disown
   set_env PROBE_PID "$pid"
-  for (( i = 0; i < 50; i++ )); do grep -q '^publishing' "$LOGS/probe.log" 2>/dev/null && break; sleep 0.1; done
-  grep -q '^publishing' "$LOGS/probe.log" || die "the probe did not start; see $LOGS/probe.log"
-  print -r -- "probe pid $pid publishes 'Mentra Probe Song' by 'Probe Artist' for ${seconds}s; it logs remote commands to $LOGS/probe.log"
+  for (( i = 0; i < 50; i++ )); do (( $(grep -c '^publishing' "$log") > published )) && break; sleep 0.1; done
+  (( $(grep -c '^publishing' "$log") > published )) || die "the probe did not start; see $log"
+  print -r -- "probe pid $pid publishes 'Mentra Probe Song' by 'Probe Artist' for ${seconds}s; it logs remote commands to $log"
 }
 
 cmd_volume() {
@@ -539,6 +667,7 @@ cmd_stop() {
   [[ -L $CURRENT ]] || { print "no active run"; return 0 }
   source "$CURRENT/run.env" 2>/dev/null
   local i
+  is_ours "${PID-}" "${EXE-}" || PID=$(pid_running "${EXE-}")
 
   if is_ours "${PROBE_PID-}" "$PROBE_BIN"; then kill "$PROBE_PID" && print "stopped the probe (pid $PROBE_PID)"; fi
   stop_release_server
@@ -591,6 +720,9 @@ case ${1-help} in
   snapshot) shift; cmd_snapshot "$@" ;;
   windows) shift; cmd_windows "$@" ;;
   shot) shift; cmd_shot "$@" ;;
+  film) shift; cmd_film "$@" ;;
+  moves) shift; cmd_moves "$@" ;;
+  cpu) shift; cmd_cpu "$@" ;;
   hook) shift; cmd_hook "$@" ;;
   probe) shift; cmd_probe "$@" ;;
   volume) shift; cmd_volume "$@" ;;

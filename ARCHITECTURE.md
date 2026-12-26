@@ -4,9 +4,11 @@ This page explains the design of Mentra's core and the reasons behind it. For bu
 
 ## One window per screen, never resized
 
-Each chosen screen gets one `IslandPanel` (`Mentra/Island/IslandPanel.swift`). It is a borderless, non-activating `NSPanel` at window level `mainMenu + 3`, which puts it above the menu bar and below pop-up menus. The panel has a fixed size, big enough for the expanded island and its shadow, and is pinned to the top center of the screen. SwiftUI animates the island inside it. Resizing a window frame on every animation step stutters, and animating a shape inside a fixed window does not.
+Each chosen screen gets one `IslandPanel` (`Mentra/Island/IslandPanel.swift`). It is a borderless, non-activating `NSPanel` at window level `mainMenu + 3`, which puts it above the menu bar and below pop-up menus. The panel has a fixed size, big enough for the expanded island and its overshoot as it opens, and is pinned to the top center of the screen. SwiftUI animates the island inside it. Resizing a window frame on every animation step stutters, and animating a shape inside a fixed window does not. Mentra is never the app in front, and AppKit shows the help tags of an app behind only in windows that ask for it, so the panel sets `allowsToolTipsWhenApplicationIsInactive`.
 
 A fixed transparent window would swallow clicks meant for the menu bar under it. So `IslandWindowController` watches the pointer with global and local `NSEvent` monitors and sets `ignoresMouseEvents` to `true` whenever the pointer is outside the island's current shape. Hover detection and file drops read the same rectangle, `IslandModel.interactiveRect(on:)`, so "hovered", "clickable" and "droppable" can never disagree.
+
+A global `mouseMoved` monitor gets every move of the pointer anywhere on the Mac, and a fast mouse makes 400 of them a second. Receiving them took 5% of a core, while the island needs none of them unless the pointer is over its panel. So that monitor starts when the pointer enters the panel. A tracking area on `IslandHostingView` reports the entry, even while the window ignores the mouse. The monitor also starts when a drag hovers the island from a display arranged above. `interactiveRect(on:)` reaches a few points past the top of the screen, where the panel cannot report anything. `pointerMoved` stops the monitor at the first move outside both the panel and that rectangle, after it has noted that the pointer left. Hiding the island in full screen stops it too, and ends the hover in the same step, because a hidden panel handles no move. Nothing else may stop it, or the island would stay open under a pointer that is gone. The island ignores the report of an exit, because AppKit also sends it in the middle of a drag, and a song or a file dragged out of the island must leave it open. The monitor for `leftMouseDragged` still runs all the time, because a file dragged to the notch has to reach the island. A drag anywhere on the screen therefore costs what it did before.
 
 ## The island shows one derived presentation
 
@@ -20,7 +22,20 @@ A fixed transparent window would swallow clicks meant for the menu bar under it.
 
 Each presentation maps to one `IslandSize`, and `NotchMetrics` turns a size into points for the current screen. No flag such as `isShowingOverlay` exists to fall out of sync with the others.
 
+When the presentation changes, `IslandContent` swaps its content inside a `ZStack` that stays, never at its own root. A transition at the root belongs to the container outside, together with every modifier applied there. SwiftUI then makes a new clip for each page, already at its final size, and moves the page that leaves behind the black shape. For about 150 ms the page showed outside the island, until the shape caught up with it.
+
 While the island is expanded, overlays show as a small badge in its header instead of collapsing the panel. Pressing a volume key while reading the weather page does not close it.
+
+## The window server plays the animations that never end
+
+The compact island can stay up all day, with bars that bounce while music plays or a mark that breathes while an agent works. SwiftUI animates inside Mentra. Every frame lays out and commits the whole island, 120 times a second on the display of a MacBook Pro. One moving mark took 10% of a core that way.
+
+`View.loopedByWindowServer(_:)` (`Mentra/Island/WindowServerLoop.swift`) hands the animation over instead. It draws the view once, puts that picture in a `CALayer`, and adds one keyframe animation to the layer for each `LayerLoop`. From then on the window server moves the mark and Mentra sleeps. A loop starts and ends at the look of the still view, so it has no seam. VoiceOver reads the still view, so a mark that says nothing, such as the level bars, needs `.accessibilityHidden(true)`. The pointer passes through the picture, so a mark with a help tag needs a `.contentShape`. When the loops change, the layer first settles from what shows to the new still view, so a pause never makes the bars jump.
+
+- Every animation on the layer needs a key. When one without a key replaces another, the window server leaves the layer still. `CALayer.presentation()` hides the problem, because Mentra computes it without asking the window server.
+- `ImageRenderer` cannot draw AppKit views. The Debug snapshot sets `isDrawnByImageRenderer`, and a looped view then draws itself still in SwiftUI.
+
+A slower `TimelineView` saves little. SwiftUI wakes for every frame of the display while a view updates every 0.25 seconds or more often. Above 0.25 seconds it waits on a timer, which takes a tenth of the CPU time. The lock-screen card therefore updates every third of a second, so that the seconds of its clock also change evenly. The open player needs more updates than that for its progress bar and its lyrics, and it can stay open for minutes under a resting pointer. So `SongClock` changes a piece of SwiftUI state 10 times a second instead. SwiftUI draws each change once and sleeps until the next. The ticks fall at fixed times, which keeps the seconds of the player's clock even.
 
 ## Overlays and live activities
 

@@ -15,6 +15,8 @@ let (mode, value) = (arguments[0], arguments[1])
 
 /// IslandPanel's level: mainMenu + 3, above the menu bar and below pop-up menus.
 let islandLevel = Int(CGWindowLevelForKey(.mainMenuWindow)) + 3
+let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow))
+let roles = [islandLevel: "island", 0: "window", desktopLevel - 2: "island", desktopLevel - 3: "window", desktopLevel - 4: "card"]
 
 var displayCount: UInt32 = 0
 CGGetActiveDisplayList(0, nil, &displayCount)
@@ -28,6 +30,22 @@ func displayName(of frame: CGRect) -> String {
     return CGDisplayIsBuiltin(id) != 0 ? "builtin" : "external-\(id)"
 }
 
+func frame(of window: [String: Any]) -> CGRect {
+    (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+}
+
+let frontToBack = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+
+func isCoveredByDesktopPicture(_ window: [String: Any]) -> Bool {
+    let id = window[kCGWindowNumber as String] as? Int
+    return frontToBack.prefix { $0[kCGWindowNumber as String] as? Int != id }.contains { front in
+        ["WindowManager", "Dock"].contains(front[kCGWindowOwnerName as String] as? String ?? "")
+            && (front[kCGWindowLayer as String] as? Int ?? 0) <= desktopLevel
+            && front[kCGWindowAlpha as String] as? Double == 1
+            && frame(of: front).contains(frame(of: window))
+    }
+}
+
 let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
 for window in windows {
     let owner = window[kCGWindowOwnerName as String] as? String ?? ""
@@ -37,12 +55,13 @@ for window in windows {
     case "pid": guard String(pid) == value else { continue }
     default: guard owner == value, onscreen else { continue }
     }
-    let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+    let frame = frame(of: window)
     let layer = window[kCGWindowLayer as String] as? Int ?? 0
-    let role = layer == islandLevel ? "island" : layer == 0 ? "window" : "layer\(layer)"
+    let isKeySink = roles[layer] == "island" && frame.width <= 1
+    let role = isKeySink ? "keySink" : roles[layer] ?? "layer\(layer)"
     let id = window[kCGWindowNumber as String] as? Int ?? 0
     let title = window[kCGWindowName as String] as? String ?? ""
     print("id=\(id) role=\(role) onscreen=\(onscreen ? 1 : 0) display=\(displayName(of: frame)) "
         + "x=\(Int(frame.minX)) y=\(Int(frame.minY)) w=\(Int(frame.width)) h=\(Int(frame.height)) "
-        + "owner=\(owner) pid=\(pid) title=\(title)")
+        + "hidden=\(isCoveredByDesktopPicture(window) ? 1 : 0) owner=\(owner) pid=\(pid) title=\(title)")
 }

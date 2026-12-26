@@ -96,6 +96,7 @@ extension Prefs {
     static let screens = PrefKey("island.screens", ScreenChoice.builtIn)
     static let notchWidthAdjust = PrefKey("island.notchWidthAdjust", 0.0)
     static let notchHeightAdjust = PrefKey("island.notchHeightAdjust", 0.0)
+    static let showNotchOutline = PrefKey("island.showNotchOutline", false)
     static let showMenuBarIcon = PrefKey("app.showMenuBarIcon", true)
     static let keepDisplayAwake = PrefKey("app.keepDisplayAwake", false)
 }
