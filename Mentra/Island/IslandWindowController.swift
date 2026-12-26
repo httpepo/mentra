@@ -17,6 +17,7 @@ final class IslandWindowController {
     private let keySink = IslandPanel()
     private var screenFrame: CGRect = .zero
     private var monitors: [Any] = []
+    private var moveMonitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var swipe = SwipeTracker()
 
@@ -25,6 +26,7 @@ final class IslandWindowController {
         model = IslandModel(hub: hub, metrics: NotchMetrics(screen: screen))
         let host = IslandHostingView(model: model)
         host.sizingOptions = []
+        host.onPointerEnteringWindow = { [weak self] in self?.pointerMoved() }
         panel.contentView = host
         place(on: screen)
         startTracking()
@@ -51,6 +53,7 @@ final class IslandWindowController {
     func close() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
+        stopFollowingMoves()
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
         keySink.orderOut(nil)
@@ -60,11 +63,10 @@ final class IslandWindowController {
     // MARK: Pointer
 
     private func startTracking() {
-        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
-        add(NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in
+        add(NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in
             MainActor.assumeIsolated { self?.pointerMoved() }
         })
-        add(NSEvent.addLocalMonitorForEvents(matching: moves.union(.leftMouseUp)) { [weak self] event in
+        add(NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, !self.isDraggingFromIsland(event) else { return }
                 self.pointerMoved()
@@ -104,11 +106,28 @@ final class IslandWindowController {
         if let monitor { monitors.append(monitor) }
     }
 
+    private var isPointerOverPanel: Bool {
+        return NSMouseInRect(NSEvent.mouseLocation, panel.frame, false)
+    }
+
+    private func followMoves() {
+        guard moveMonitor == nil, panel.isVisible else { return }
+        moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerMoved() }
+        }
+    }
+
+    private func stopFollowingMoves() {
+        moveMonitor.map(NSEvent.removeMonitor)
+        moveMonitor = nil
+    }
+
     private func pointerMoved() {
         guard panel.isVisible else { return }
         let inside = model.interactiveRect(on: screenFrame).contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         model.hoverChanged(inside)
+        if inside || isPointerOverPanel { followMoves() } else { stopFollowingMoves() }
     }
 
     private func clickedElsewhere() {
@@ -170,10 +189,13 @@ final class IslandWindowController {
     // MARK: Full screen
 
     private func updateFullscreen() {
+        defer { if isPointerOverPanel { followMoves() } }
         let hide = Prefs.get(Prefs.hideInFullscreen) && FullscreenDetector.isShowingFullscreenSpace(displayID: displayID)
         guard hide == panel.isVisible else { return }
         if hide {
             model.collapse()
+            model.hoverChanged(false)
+            stopFollowingMoves()
             panel.ignoresMouseEvents = true
             panel.orderOut(nil)
         } else {
