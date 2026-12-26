@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Mentra uses the camera to recognize your face when you turn on Face Unlock. Images never leave your Mac.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Mentra shows your events in the notch and adds the ones you type there. It sends them nowhere.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Mentra</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -42,5 +44,7 @@
 	<string>Mentra uses your location to show local weather in the notch.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Mentra uses your location to show local weather in the notch.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Mentra shows the reminders due each day in the notch and completes the ones you tick. It sends them nowhere.</string>
 </dict>
 </plist>

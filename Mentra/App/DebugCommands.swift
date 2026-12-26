@@ -149,6 +149,7 @@ final class DebugCommands {
                 return NSLog("Mentra debug: key \(action.rawValue) acts only while NowPlayingProbe holds Now Playing")
             }
             if let model { action.perform(on: model) }
+        case "calendar": if let island { CalendarDebug(service: hub.calendar, island: island).run(argument) }
         case "queueview": model?.isShowingQueue = argument == "on"
         case "upnext":
             guard let track = hub.nowPlaying.playback.track, let next = hub.nowPlaying.upNext?.items.first else {
@@ -184,7 +185,7 @@ final class DebugCommands {
             }
         case "state":
             if let model, followed !== model { countChanges(of: model) }
-            let line = (model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) changes=\(changes) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)" } ?? "no island") + " update=\(updateState)\n"
+            let line = (model.map { "presentation=\($0.presentation.contentID) expanded=\($0.isExpanded) hovering=\($0.isHovering) focus=\(hub.overlays.isFocusActive) shelf=\(hub.shelf.items.count) changes=\(changes) \(musicState) keyFocus=\(island?.hasKeyFocus ?? false) queueView=\($0.isShowingQueue)" } ?? "no island") + (island.map { " " + CalendarDebug(service: hub.calendar, island: $0).state } ?? "") + " update=\(updateState)\n"
             if let handle = FileHandle(forWritingAtPath: argument) ?? {
                 FileManager.default.createFile(atPath: argument, contents: nil)
                 return FileHandle(forWritingAtPath: argument)

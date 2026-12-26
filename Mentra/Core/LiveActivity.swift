@@ -4,6 +4,7 @@ import Foundation
 enum LiveActivity: Hashable {
     case nowPlaying
     case agent
+    case calendar
 }
 
 /// A live activity that wants the compact island, with what the arbitration needs to rank it.

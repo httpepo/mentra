@@ -2,12 +2,13 @@ import AppKit
 import Observation
 
 enum IslandPage: String, CaseIterable, Identifiable {
-    case nowPlaying, weather, agent, shelf
+    case nowPlaying, calendar, weather, agent, shelf
     var id: Self { self }
 
     var title: String {
         switch self {
         case .nowPlaying: "Now Playing"
+        case .calendar: "Calendar"
         case .weather: "Weather"
         case .agent: "Agents"
         case .shelf: "Shelf"
@@ -44,12 +45,14 @@ final class IslandModel {
     private(set) var isHovering = false
     private(set) var isExpanded = false
     private(set) var dropZone: DropZone?
-    var page: IslandPage = .nowPlaying
+    var page: IslandPage = .nowPlaying { didSet { pageBeforeEvent = nil } }
     /// True while the Now Playing page shows the playing app's queue in place of the song's name and progress.
     /// Every opening of the island starts on the song.
     var isShowingQueue = false
+    var calendarPage = CalendarPageState()
 
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
+    @ObservationIgnored private var pageBeforeEvent: IslandPage?
 
     init(hub: Hub, metrics: NotchMetrics) {
         self.hub = hub
@@ -63,6 +66,8 @@ final class IslandModel {
         if let activity = hub.primaryActivity { return .activity(activity) }
         return .idle
     }
+
+    var isTakingText: Bool { presentation == .expanded(.calendar) && calendarPage.side == .newEvent }
 
     var islandSize: IslandSize {
         switch presentation {
@@ -84,6 +89,7 @@ final class IslandModel {
 
     var pages: [IslandPage] {
         var pages: [IslandPage] = [.nowPlaying]
+        if hub.calendar.config.isEnabled { pages.append(.calendar) }
         if hub.weather.config.isEnabled { pages.append(.weather) }
         if hub.agent.hasSessions { pages.append(.agent) }
         if hub.shelf.hasItems { pages.append(.shelf) }
@@ -105,11 +111,15 @@ final class IslandModel {
                 self.expand()
             }
         } else if !hovering, isExpanded {
-            hoverTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(200))
-                guard let self, !Task.isCancelled, !self.isHovering else { return }
-                self.collapse()
-            }
+            collapseUnlessHovering(after: .milliseconds(200))
+        }
+    }
+
+    private func collapseUnlessHovering(after delay: Duration) {
+        hoverTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, !self.isHovering, !self.isTakingText else { return }
+            self.collapse()
         }
     }
 
@@ -121,16 +131,35 @@ final class IslandModel {
         if let page { self.page = page }
         guard !isExpanded else { return }
         if page == nil, hub.primaryActivity == .agent { self.page = .agent }
+        if page == nil { turnToEvent(hub.primaryActivity == .calendar) }
         isShowingQueue = false
+        calendarPage.reopen()
         isExpanded = true
         if Prefs.get(Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         }
     }
 
+    private func turnToEvent(_ isShowing: Bool) {
+        if isShowing, page != .calendar {
+            let earlier = page
+            page = .calendar
+            pageBeforeEvent = earlier
+        } else if !isShowing, let pageBeforeEvent {
+            page = pageBeforeEvent
+        }
+    }
+
     func collapse() {
         hoverTask?.cancel()
         isExpanded = false
+    }
+
+    func endNewEvent(on day: Date? = nil) {
+        calendarPage.draft = ""
+        calendarPage.side = .month
+        if let day { calendarPage.select(day) }
+        if !isHovering, Prefs.get(Prefs.expandOnHover) { collapseUnlessHovering(after: .milliseconds(1500)) }
     }
 
     /// Moves `step` pages along (positive = next), wrapping around.
