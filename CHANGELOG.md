@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
 ### Added
 
 - A Calendar page in the open island, with the day on the left and the month on the right. It shows the events of the Calendar app, so accounts such as iCloud, Google and Exchange appear once they are set up on your Mac. Click a day to see it, or an event for its details. **Join** opens the Google Meet, Zoom, Teams, Webex or FaceTime link of an event. macOS asks for access only when you click **Allow Calendar Access…** on the page.
@@ -85,7 +87,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/httpepo/mentra/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/httpepo/mentra/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/httpepo/mentra/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/httpepo/mentra/compare/v1.2.0...v1.3.0
