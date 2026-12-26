@@ -4,6 +4,8 @@ import SwiftUI
 /// A borderless, non-activating panel that floats above the menu bar on every Space.
 /// It never activates Mentra, so the app you are using stays in front.
 final class IslandPanel: NSPanel {
+    var acceptsKey = false
+
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isFloatingPanel = true
@@ -24,7 +26,7 @@ final class IslandPanel: NSPanel {
         #endif
     }
 
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { acceptsKey }
     override var canBecomeMain: Bool { false }
 }
 

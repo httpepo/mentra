@@ -10,6 +10,7 @@ final class Hub {
     let agent: AgentService
     let weather: WeatherService
     let shelf: ShelfService
+    let calendar: CalendarService
     let lock: LockStateMonitor
     let lockScreen: LockScreenService
     let faceUnlock: FaceUnlockService
@@ -26,6 +27,7 @@ final class Hub {
         agent = AgentService()
         weather = WeatherService()
         shelf = ShelfService()
+        calendar = CalendarService()
         let lock = LockStateMonitor()
         self.lock = lock
         lockScreen = LockScreenService(lock: lock, nowPlaying: nowPlaying)
@@ -41,6 +43,7 @@ final class Hub {
         nowPlaying.start()
         agent.start()
         weather.start()
+        calendar.start()
         lock.start()
         lockScreen.start()
         faceUnlock.start()
@@ -53,6 +56,6 @@ final class Hub {
 
     /// The live activity the compact island shows, if any.
     var primaryActivity: LiveActivity? {
-        LiveActivity.primary(among: [nowPlaying.activity, agent.activity].compactMap { $0 })
+        LiveActivity.primary(among: [nowPlaying.activity, agent.activity, calendar.activity].compactMap { $0 })
     }
 }

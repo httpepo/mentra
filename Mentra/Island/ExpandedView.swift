@@ -14,6 +14,8 @@ struct ExpandedView: View {
                 switch page {
                 case .nowPlaying:
                     NowPlayingPage(service: model.hub.nowPlaying, isShowingQueue: Bindable(model).isShowingQueue)
+                case .calendar: CalendarPage(service: model.hub.calendar, state: Bindable(model).calendarPage,
+                                             endNewEvent: model.endNewEvent)
                 case .weather: WeatherPage(service: model.hub.weather)
                 case .agent: AgentPage(service: model.hub.agent)
                 case .shelf: ShelfPage(service: model.hub.shelf)

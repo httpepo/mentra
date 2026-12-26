@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Observation
 import SwiftUI
 
@@ -19,6 +20,7 @@ final class IslandWindowController {
     private var monitors: [Any] = []
     private var moveMonitor: Any?
     private var observers: [NSObjectProtocol] = []
+    private var keyLossObserver: NSObjectProtocol?
     private var swipe = SwipeTracker()
 
     init(screen: NSScreen, hub: Hub) {
@@ -26,6 +28,7 @@ final class IslandWindowController {
         model = IslandModel(hub: hub, metrics: NotchMetrics(screen: screen))
         let host = IslandHostingView(model: model)
         host.sizingOptions = []
+        keySink.acceptsKey = true
         host.onPointerEnteringWindow = { [weak self] in self?.pointerMoved() }
         panel.contentView = host
         place(on: screen)
@@ -56,6 +59,7 @@ final class IslandWindowController {
         stopFollowingMoves()
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
+        keyLossObserver.map(NotificationCenter.default.removeObserver)
         keySink.orderOut(nil)
         panel.orderOut(nil)
     }
@@ -84,6 +88,13 @@ final class IslandWindowController {
             let consumed = MainActor.assumeIsolated { self?.keyPressed(event) ?? false }
             return consumed ? nil : event
         })
+
+        keyLossObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification,
+                                                                 object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self, self.model.isTakingText { self.model.collapse() }
+            }
+        }
 
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
@@ -168,7 +179,7 @@ final class IslandWindowController {
     /// reaches `updateKeyFocus` through `place(on:)`.
     private func followKeyFocus() {
         withObservationTracking {
-            _ = model.presentation
+            _ = (model.presentation, model.isTakingText)
         } onChange: { [weak self] in
             Task { @MainActor in self?.followKeyFocus() }
         }
@@ -178,10 +189,14 @@ final class IslandWindowController {
     /// Orders the sink in and makes it key when the shortcuts start to apply, and orders it out when they stop.
     /// Neither step activates Mentra. A click that gives another window focus in between keeps it.
     private func updateKeyFocus() {
-        if takesKeys {
+        panel.acceptsKey = model.isTakingText
+        if model.isTakingText {
+            if !panel.isKeyWindow { panel.makeKey() }
+        } else if takesKeys {
             if !keySink.isVisible { keySink.makeKeyAndOrderFront(nil) }
-        } else if keySink.isVisible {
-            keySink.orderOut(nil)
+        } else {
+            if panel.isKeyWindow { keySink.makeKeyAndOrderFront(nil) }
+            if keySink.isVisible { keySink.orderOut(nil) }
         }
     }
 
@@ -189,11 +204,30 @@ final class IslandWindowController {
     /// equivalent such as Command-Q never reaches Mentra's menu. Returns whether the island consumed `event`.
     private func keyPressed(_ event: NSEvent) -> Bool {
         guard event.window === keySink || event.window === panel else { return false }
+        if model.isTakingText { return typed(event) }
         if takesKeys, let action = PlayerAction.bound(to: event), action.repeatsWhenHeld || !event.isARepeat {
             action.perform(on: model)
         }
         return true
     }
+
+    private func typed(_ event: NSEvent) -> Bool {
+        let textField = panel.firstResponder as? NSTextView
+        if event.keyCode == UInt16(kVK_Escape), textField?.hasMarkedText() != true {
+            model.endNewEvent()
+            return true
+        }
+        guard textField != nil else { return !Self.navigationKeys.contains(event.charactersIgnoringModifiers ?? "") }
+        guard event.modifierFlags.contains(.command) else { return false }
+        return !Self.editingShortcuts.contains(event.characters?.lowercased() ?? "")
+    }
+
+    private static let navigationKeys: Set<String> = ["\t", "\u{19}", " ", "\r"]
+
+    private static let editingShortcuts: Set<String> = {
+        let leftArrow = "\u{F702}", rightArrow = "\u{F703}", delete = "\u{7F}"
+        return ["a", "c", "v", "x", "z", leftArrow, rightArrow, delete]
+    }()
 
     // MARK: Full screen
 
@@ -218,6 +252,7 @@ extension IslandWindowController {
     /// Debug builds only: whether the sink is the key window, as AppKit reports it.
     var hasKeyFocus: Bool { keySink.isKeyWindow }
     var window: NSWindow { panel }
+    var isTextFieldFocused: Bool { panel.isKeyWindow && panel.firstResponder is NSTextView }
 }
 #endif
 

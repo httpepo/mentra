@@ -12,7 +12,7 @@ A global `mouseMoved` monitor gets every move of the pointer anywhere on the Mac
 
 ## The island shows one derived presentation
 
-`IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, which page is selected, whether the music page shows the queue, and which drop zone a file drag is over. What the island shows is computed in `IslandModel.presentation`:
+`IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, which page is selected, whether the music page shows the queue, which day and side the Calendar page shows, and which drop zone a file drag is over. What the island shows is computed in `IslandModel.presentation`:
 
 1. The drop zones, while files are dragged over the island.
 2. Otherwise expanded, if the user opened it.
@@ -67,6 +67,28 @@ The player's shortcuts need a key window. The island panel is non-activating, so
 
 A local key monitor reads the keys pressed while the sink or the island panel is key, and runs the action bound to each one. It consumes every such key, handled or not, so a key equivalent such as Command-Q never reaches Mentra's menu while the player is open. Only the volume actions repeat while a key is held.
 
+The form for a new event on the Calendar page has a text field, and a text field works only in the key window. So while `IslandModel.isTakingText` is true, the controller makes the island panel itself key. Handing focus back then takes one more step. When a key window leaves the screen, AppKit gives the focus back to the window that had it before, if that window accepts. So an island accepts it only while its own form is open (`IslandPanel.acceptsKey`). In tests without that rule, the island kept the keyboard after its form closed, and with an island on each of two displays, a closed island took the keyboard when the player closed on the other display.
+
+The text field is an AppKit one that takes the focus as it enters the window (`EventTextField`). SwiftUI's `@FocusState` worked only for the first form. Once the island had given the keyboard back, SwiftUI no longer asked for the focus, and the keys went nowhere. The field reports the text that an input method has not committed yet, such as the last syllable of a Korean word or a pending accent. AppKit's own change notice leaves that text out, so a redraw of the form cut it off, and Return added the event without it. While the form is open, the keys go to the text field, except Esc and the Command shortcuts that do not edit text. A key pressed before the field has focus goes nowhere, because AppKit would offer it to the shortcuts of Mentra's menu. Tab, Space and Return do pass, for people who move through controls with the keyboard. The island also stays open when the pointer leaves it, and closes when another window takes the keyboard. It keeps the typed text for the next time, and the day that the user last chose for it, unless that day has passed.
+
+## The calendar is read off the main thread
+
+EventKit's calls wait for an answer from a system service, so on the main thread a slow answer would freeze the island. Even the question whether Mentra has access took up to 149 ms while it had none. `EventKitCalendar` is an actor with a serial queue of its own. It turns events and reminders into plain values, and no EventKit object leaves it. `CalendarService` keeps those values for the current month and for the last four months that an island showed. When EventKit reports a change, it reads the months on screen and the current month again. It reads any other month again when an island next shows it. Each month appears as soon as it is read. A single task does all the reading, and a change never stops it. An earlier version started over at each change, so during a long sync a month stayed blank until the changes ended. `CalendarBackend` is the protocol between the two. It exists because a verification copy must never ask for access to the user's calendars, so Debug builds can put `SampleCalendar` in its place.
+
+The closed island shows the event whose countdown or start came last (`FeaturedEvent`). It needs no clock for that. `FeaturedEvent.nextChange` names the next moment at which the choice can change, and the service sleeps until then. The event counts as a live activity that began at that moment, so it takes the place of music that was already playing, and music that you start later takes it back. Opening the island on an event turns to the Calendar page. The next opening without an event returns to the page from before, unless you chose another one.
+
+A ticked reminder stays where it was, checked, so a wrong click can be undone. That is its due day, or today for one that was overdue. EventKit finds completed reminders only by the day they were completed, so Mentra asks for all of them since a month ago, or since the first day of the month on screen if that is earlier.
+
+## A typed event is read word by word
+
+`EventDraft` splits the sentence into words (`TypedSentence`) and compares them with a fixed vocabulary of English, Portuguese and Spanish (`TypedVocabulary`). It takes the days first (`TypedDays`), then the time from what is left (`TypedClock`), so in `Friday 2-4pm` the 2 never becomes part of the date. The words that nothing takes are the title.
+
+A sentence can hold several words that look like a day. `TypedDates` reads each one, and `TypedDays` gives it a score. A time beside it raises the score. A word before it that makes it part of a name, such as `Rua` or `with`, lowers it. So `Feira na Rua 7 de Setembro sábado 8h` is on Saturday, and the street stays in the title.
+
+Two earlier versions asked `NSDataDetector` for the day and repaired its answer. It takes `Friday 2` for October 2 and finds no day in `segunda`, so common sentences kept going to the wrong day. Its answers also belong to macOS and can change with it.
+
+A meal or a part of the day settles an hour that names neither AM nor PM: `Jantar às 8` is at 8 PM, and `Flight tomorrow morning at 6` at 6 AM. Without one, `às 3` and `at 3` are in the afternoon, and `3h` follows the 24-hour clock. An hour that has already passed today moves to the evening, so `Ligar às 8` typed at 5 PM is at 8 PM. Some words are a day only at times. `Reunião segunda com Ana` is on Monday, and `Segunda via do RG` is a title. In `5/1`, the region of the Mac says which number is the day. If that region puts the month first, a sentence that is not in English still puts the day first. The form shows what Mentra understood before it adds the event. `Tools/test-typed-events.sh` holds the sentences that must keep working, and reads them as if on each of the next 31 days. Some mistakes show only on some dates: `Meeting Saturday 2 to 3pm` was read as Saturday the 2nd, but only in a week whose Saturday was the 2nd.
+
 ## Features own their folders
 
 Each feature in `Mentra/Features` owns its service, its views, its payload types and its preferences:
@@ -77,6 +99,7 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 | `HUD` | Volume and brightness keys and their overlays |
 | `System` | Battery, AirPods and Focus overlays |
 | `Weather` | The weather page |
+| `Calendar` | The day and month page, typed events, reminders, and the event in the closed island |
 | `Agent` | Coding agent activity from Claude Code hooks |
 | `Shelf` | Files dropped on the island, the Shelf page, the drop zones and AirDrop |
 | `Equalizer` | Per-app EQ curves, applied through a Core Audio process tap |

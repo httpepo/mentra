@@ -100,6 +100,7 @@ struct ActivityView: View {
         switch activity {
         case .nowPlaying: NowPlayingCompactView(service: hub.nowPlaying, metrics: metrics)
         case .agent: AgentCompactView(service: hub.agent, metrics: metrics)
+        case .calendar: CalendarCompactView(service: hub.calendar, metrics: metrics)
         }
     }
 }

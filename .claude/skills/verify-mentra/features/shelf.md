@@ -23,7 +23,7 @@ Dragging files from Finder to the notch opens the island into two drop zones, **
 
 Preconditions:
 
-- A run launched with `mentra-verify launch --seed weather.pageEnabled -bool false`, which keeps the pages to Now Playing and Shelf and skips the weather lookup. `mentra-verify doctor` exits 0.
+- A run launched with `mentra-verify launch --seed weather.pageEnabled -bool false --seed calendar.pageEnabled -bool false`, which keeps the pages to Now Playing and Shelf and skips the weather lookup. `mentra-verify doctor` exits 0.
 - `mentra-verify expect idle 45` succeeds.
 - Test files inside the run, never in Downloads, Desktop or Documents:
 

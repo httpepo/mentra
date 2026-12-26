@@ -19,7 +19,7 @@ This folder is the maintained source for verifying what a Mentra user sees and d
 
 ## Proof and skip reporting
 
-- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`, `update`, `drag`, `drop`, `settings`, `pref`).
+- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`, `update`, `calendar`, `drag`, `drop`, `settings`, `pref`).
 - Capture the action and the resulting state: the `state.log` line before and after, plus a picture of the result: a `shot`, or a `snapshot` where the renderer is enough. Prove a change of size, page or content with a `film`, and a mark that moves by itself with `moves`. Open each PNG and say what it shows, `CLEAN` or not.
 - Pair every visible result with its side effect when the feature has one: files consumed or written in the run's home, preferences in `app.mentra.Mentra.verify`.
 - Record the feature ID and entry point with each artifact.
@@ -43,6 +43,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 - [Overlays](./overlays.md): volume, brightness, battery, AirPods and Focus overlays, their timeout, and the real volume path.
 - [Now Playing](./now-playing.md): the music island and the Now Playing page, driven by the fake probe track, with its queue, the Up Next card, the quality badge, the AutoMix animation and the player's keyboard focus.
 - [Agents](./agents.md): Claude Code sessions through Mentra's own hook script, from prompt to session end.
+- [Calendar](./calendar.md): the day and the month from a sample calendar, an event's details, the event in the closed island, typed events and reminders.
 - [Weather](./weather.md): the weather page for a seeded city, the forecast cache, units and layout.
 - [Shelf and AirDrop](./shelf.md): the drop zones that open when files are dragged to the notch, the Shelf page, and AirDrop.
 - [Updates](./updates.md): finding a new version of Mentra, refusing a bad download, and installing a good one.

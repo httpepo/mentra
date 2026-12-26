@@ -1,6 +1,6 @@
 # Mentra
 
-Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, has a weather page, and shows what your coding agents are doing. It keeps the files you drag to the notch on a shelf and sends them with AirDrop. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
+Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, shows your day from the Calendar app, has a weather page, and shows what your coding agents are doing. It keeps the files you drag to the notch on a shelf and sends them with AirDrop. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 ## Use the island
 
 - Hover over the notch to open the island, or click it when **Expand on Hover** is off. Click again or move away to close it.
-- Swipe sideways with two fingers on the open island to change pages: music, weather, agents and shelf.
+- Swipe sideways with two fingers on the open island to change pages: music, calendar, weather, agents and shelf.
 - Swipe sideways on the small music island to skip to the next or previous track.
 - While the open island shows the music page, keys control the player. Space plays or pauses. Command-Right Arrow and Command-Left Arrow skip to the next or previous song, and Command-Up Arrow and Command-Down Arrow change the volume. Esc goes back from the queue to the song, then closes the island. The app you are using stays in front, but the keys you press go to the island until it closes. To change or turn off the shortcuts, use **Settings > Music > Keyboard Shortcuts**.
 - Drag files from Finder to the notch, then drop them on **Shelf** to keep them, or on **AirDrop** to send them.
@@ -70,6 +70,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - **Last.fm.** Mentra scrobbles the songs you play to your Last.fm account, with the API key and shared secret of your own Last.fm API account. See [Scrobble to Last.fm](#scrobble-to-lastfm).
 - **Volume and brightness.** The keys show their level in the notch instead of the system HUD. Option and Shift together make finer steps. Without Accessibility access, Mentra still shows volume changes in the notch, next to the system HUD.
 - **Battery, AirPods and Focus.** Mentra flashes charger changes, low battery, AirPods battery levels when they connect, and Focus modes turning on or off. You can switch each overlay off, or hide it while a Focus mode is on.
+- **Calendar.** The Calendar page shows the events of one day beside the month. The events come from the Calendar app, so any account you added to your Mac appears, such as iCloud, Google or Exchange. Click a day to see it, click an event for its details, and click the month's name to return to today. An event with a Google Meet, Zoom, Teams, Webex or FaceTime link has a **Join** button in its details, and in the list from 10 minutes before it starts. To add an event, click the plus button and type a sentence in English, Portuguese or Spanish, such as `Lunch tomorrow at 1pm` or `Reunião segunda às 10h`. The page shows the title, date and time it understood before you add it. While the notch is closed, it counts down the last 10 minutes before an event, then shows a ring with the time that is left. When music plays too, the notch shows whichever started last. Under **Settings > Calendar** you can add your reminders, hide single calendars, or turn the page off.
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
 - **Agents.** Mentra shows what each Claude Code session is doing, flags a session that needs your approval, and brings its terminal forward when you click it.
 - **Shelf and AirDrop.** Drag files to the notch, and the island opens into two zones. Files you drop on **Shelf** stay on the Shelf page of the open island, newest first. Click a file there to open it, drag it out to put it anywhere, or right-click it for **Show in Finder**, **AirDrop** and **Remove from Shelf**. Files you drop on **AirDrop** open the system AirDrop window. The shelf holds a reference to each file, never a copy. It follows a file that you move or rename, and it empties when Mentra quits. To stop the zones from opening, turn off **Accept Files Dragged to the Notch** under **Settings > Shelf**.
@@ -102,6 +103,8 @@ macOS asks for each permission the first time a feature needs it, never at launc
 | System audio recording | When you turn on **Equalizer** under **Settings > Equalizer** | Processing the playing app's sound |
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
+| Calendars | When you click **Allow Calendar Access…** on the Calendar page or under **Settings > Calendar** | Showing your events and adding the ones you type |
+| Reminders | When you turn on **Show Reminders** under **Settings > Calendar** | Showing the reminders due each day and completing them |
 | Automation | The first time you open the player while Music or Spotify plays | Shuffle, repeat and favorite in those apps |
 | Apple Music | When you choose **Allow Apple Music…** under **Settings > Music** | Finding animated artwork through MusicKit |
 
@@ -135,7 +138,7 @@ Mentra writes these files:
 - Two items in your login keychain under the service `app.mentra.faceunlock`: your login password and the measurements of your face. **Forget Face and Password…** under **Settings > Face Unlock** deletes both.
 - An item in your login keychain under the service `app.mentra.Mentra.lastfm`, with your Last.fm user name, session key and shared secret. **Disconnect** under **Settings > Music > Last.fm** deletes it.
 
-Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
+Mentra reads your events and reminders on your Mac and sends them nowhere. An event you add goes to the calendar you chose, and macOS syncs it as it does for the Calendar app. Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
 
 ## Signing
 
@@ -153,6 +156,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/NowPlayingProbe` | A silent fake music player. It publishes a track to the system, so you can test Now Playing without audio, and prints every command it receives. Its options are `--artwork` for a cover, `--queue` for five queued songs, `--format lossless\|hires\|atmos` for an audio format, `--transition` for an AutoMix transition, and `--elapsed SECONDS` for where the song starts. With `--queue`, `--format` or `--transition`, the song shows no artwork. |
 | `Tools/make-icon.swift` | Redraws the app icon and the menu bar icon into the asset catalog. |
 | `Tools/check-branch-name.sh <branch>` | Fails unless a branch is `main` or `<type>/<what-it-changes>`, such as `feat/shelf-airdrop`, with the type `feat`, `fix`, `chore` or `epic`. It also rejects the random name a Claude Code session starts with. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
+| `Tools/test-typed-events.sh` | Tests how the Calendar page reads typed events in Portuguese, English and Spanish. Run it after a change in `Mentra/Features/Calendar/TypedEvents`. |
 | `Tools/test-check-branch-name.sh` | Tests `Tools/check-branch-name.sh` on the branches of past pull requests and on names it must accept. The **Branch name** check runs it first. |
 | `Tools/check-new-code.py [BASE [COMMIT]]` | Fails when a change adds a comment to the code, a word to an old comment, or a SwiftUI animation that never ends. It compares the files on disk with the point where the branch left `origin/main`, or `COMMIT` with `BASE`. `Tools/build.sh`, the pre-push hook in `.githooks` and the **New code** check on pull requests run it. It needs Python 3, which comes with Xcode. |
 | `Tools/test-check-new-code.sh` | Tests `Tools/check-new-code.py` on past commits and on small changes. The **New code** check runs it first. |
