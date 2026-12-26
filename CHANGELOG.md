@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-26
+
 ### Changed
 
 - The island no longer casts a dark shadow on the windows under it.
@@ -76,7 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/httpepo/mentra/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/httpepo/mentra/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/httpepo/mentra/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/httpepo/mentra/compare/v1.1.0...v1.2.0
