@@ -17,10 +17,10 @@ struct AboutPane: View {
                 .frame(width: 96, height: 96)
             Text("Mentra").font(.title.bold())
             Text(version).foregroundStyle(.secondary)
-            Text("A Dynamic Island for your Mac's notch: music, system overlays, weather and your coding agents at a glance.")
+            Text("A Dynamic Island for your Mac's notch: music, system overlays, your calendar, weather and your coding agents at a glance.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: 400)
             UpdateStatusBox(service: service)
                 .padding(.top, 8)
         }
