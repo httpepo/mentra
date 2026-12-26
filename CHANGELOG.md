@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A repeat button beside the shuffle button on the music page, for Music and Spotify. In Music, each click goes from off to all songs to one song. **Left Buttons** under **Settings > Music** was **Left Button**. It now chooses shuffle and repeat, favorite and repeat, repeat alone, or none, and keeps the choice you made before.
+
+### Changed
+
+- Shuffle and repeat in Music no longer need the Automation permission. Favorites in Music and everything in Spotify still do.
+
+### Fixed
+
+- The shuffle button now shows whether shuffle is on. A button is lit in the song's color while its mode is on, and its help tag names the mode. Before, on and off differed only in how bright the symbol was. The buttons also follow a change you make in Music while the island is open.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added
