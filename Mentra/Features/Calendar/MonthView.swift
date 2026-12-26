@@ -3,6 +3,7 @@ import SwiftUI
 struct MonthView: View {
     let agenda: Agenda?
     let now: Date
+    let canAddEvents: Bool
     @Binding var state: CalendarPageState
 
     var body: some View {
@@ -16,6 +17,9 @@ struct MonthView: View {
                 Spacer(minLength: 0)
                 CircleButton(symbol: "chevron.left", title: "Previous Month") { state.turnMonth(by: -1) }
                 CircleButton(symbol: "chevron.right", title: "Next Month") { state.turnMonth(by: 1) }
+                if canAddEvents {
+                    CircleButton(symbol: "plus", title: "New Event") { state.startNewEvent() }
+                }
             }
             .frame(height: 18)
             .padding(.leading, 9)

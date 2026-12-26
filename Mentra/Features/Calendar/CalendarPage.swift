@@ -52,8 +52,12 @@ struct CalendarPage: View {
                 EventDetails(event: event, now: now) { state.side = .month }
                     .id(event.id)
                     .transition(.blurReplace)
+            } else if state.side == .newEvent {
+                NewEventForm(service: service, text: $state.draft, day: state.day, now: now, finish: endNewEvent)
+                    .transition(.blurReplace)
             } else {
-                MonthView(agenda: service.agenda(for: state.grid), now: now, state: $state)
+                MonthView(agenda: service.agenda(for: state.grid), now: now,
+                          canAddEvents: !service.calendarsForNewEvents.isEmpty, state: $state)
                     .transition(.blurReplace)
             }
         }
