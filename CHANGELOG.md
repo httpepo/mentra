@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Calendar page in the open island, with the day on the left and the month on the right. It shows the events of the Calendar app, so accounts such as iCloud, Google and Exchange appear once they are set up on your Mac. Click a day to see it, or an event for its details. **Join** opens the Google Meet, Zoom, Teams, Webex or FaceTime link of an event. macOS asks for access only when you click **Allow Calendar Access…** on the page.
+- The current event in the closed notch. A countdown starts 10 minutes before an event, and a ring shows how much of it is left while it runs. **Settings > Calendar** turns it off.
+- New events from a sentence in English, Portuguese or Spanish. Click the plus button on the Calendar page and type `Lunch tomorrow at 1pm` or `Reunião segunda às 10h`. The page shows the title, date and time it understood before you add the event.
+- Reminders beside the events, with a circle that completes them. Turn on **Show Reminders** under **Settings > Calendar**.
+
 ## [1.4.1] - 2026-12-26
 
 ### Changed
