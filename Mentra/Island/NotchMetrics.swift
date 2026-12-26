@@ -72,7 +72,7 @@ struct NotchMetrics: Equatable {
         }
     }
 
-    /// The window canvas: room for the largest island, its top curves and its shadow.
+    /// The window canvas: room for the largest island and its top curves.
     var canvas: CGSize {
         let largest = size(for: .expanded)
         return CGSize(width: largest.width + 2 * radii(for: .expanded).top + 100, height: largest.height + 60)

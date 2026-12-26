@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The island no longer casts a dark shadow on the windows under it.
+- The red outline for matching the island to your notch shows only while **Red Outline** under **Settings > General** is on, and it starts off. Before, opening Settings drew the outline, and closing the window left it on the island.
+
 ### Fixed
 
 - The music page no longer shows outside the black island for a moment while the island opens or closes. The other pages, the AirPods card and the drop zones no longer do either. What the island showed before now fades out instead of vanishing.

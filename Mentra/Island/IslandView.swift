@@ -4,6 +4,7 @@ import SwiftUI
 /// with that presentation's content inside it.
 struct IslandView: View {
     let model: IslandModel
+    @AppStorage(Prefs.showNotchOutline) private var showNotchOutline: Bool
 
     var body: some View {
         let size = model.islandSize
@@ -13,13 +14,12 @@ struct IslandView: View {
             NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
                 .fill(.black)
                 .frame(width: body.width + 2 * radii.top, height: body.height)
-                .shadow(color: .black.opacity(size == .notch ? 0 : 0.45), radius: size == .expanded ? 18 : 8, y: 3)
 
             IslandContent(model: model)
                 .frame(width: body.width, height: body.height)
                 .clipShape(.rect(bottomLeadingRadius: radii.bottom, bottomTrailingRadius: radii.bottom))
 
-            if model.hub.isCalibrating {
+            if showNotchOutline {
                 let notch = model.metrics.size(for: .notch)
                 let notchRadii = model.metrics.radii(for: .notch)
                 NotchShape(topRadius: notchRadii.top, bottomRadius: notchRadii.bottom)
