@@ -149,6 +149,20 @@ final class DebugCommands {
                 return NSLog("Mentra debug: key \(action.rawValue) acts only while NowPlayingProbe holds Now Playing")
             }
             if let model { action.perform(on: model) }
+        case "shuffle", "repeat":
+            guard hub.nowPlaying.playback.track?.bundleID == "NowPlayingProbe" else {
+                return NSLog("Mentra debug: \(command) acts only while NowPlayingProbe holds Now Playing")
+            }
+            switch (parts.first, argument) {
+            case ("shuffle", "press"): hub.nowPlaying.toggleShuffle()
+            case ("shuffle", "on"), ("shuffle", "off"): hub.nowPlaying.perform(.shuffle(argument == "on"))
+            case ("repeat", "press"): hub.nowPlaying.cycleRepeat()
+            default:
+                guard parts.first == "repeat", let mode = RepeatMode(rawValue: argument) else {
+                    return NSLog("Mentra debug: needs shuffle press|on|off or repeat press|off|all|one")
+                }
+                hub.nowPlaying.perform(.repeatMode(mode))
+            }
         case "calendar": if let island { CalendarDebug(service: hub.calendar, island: island).run(argument) }
         case "queueview": model?.isShowingQueue = argument == "on"
         case "upnext":
@@ -209,7 +223,9 @@ final class DebugCommands {
         return "playing=\(nowPlaying.playback.isPlaying) track=\"\(track?.title ?? "")\" queue=\(nowPlaying.upNext?.items.count ?? 0) "
             + "abilities=\(abilities.isEmpty ? "none" : abilities.joined(separator: ",")) "
             + "quality=\(track?.quality?.title ?? "none") transition=\(transition) "
-            + "inTransition=\(track?.isInTransition ?? false)"
+            + "inTransition=\(track?.isInTransition ?? false) "
+            + "shuffle=\(nowPlaying.modes.shuffle.map { $0 ? "on" : "off" } ?? "none") "
+            + "repeat=\(nowPlaying.modes.repeatMode?.rawValue ?? "none")"
     }
 
     private var updateState: String {

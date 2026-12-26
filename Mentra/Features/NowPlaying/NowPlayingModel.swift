@@ -23,6 +23,7 @@ struct Track: Equatable {
     /// Nil when the app reports no transition into the next song.
     var transition: SongTransition?
     var isInTransition: Bool
+    var publishedModes: PlayerModes
 
     var key: SongKey {
         SongKey(title: title, artist: artist, album: album, duration: Int((duration ?? 0).rounded()))
@@ -276,7 +277,8 @@ extension Report {
                           itemID: line.contentItemID.map(QueueItemID.init(raw:)),
                           quality: quality,
                           transition: line.transition.map { SongTransition(start: $0.start, end: $0.end, style: $0.style) },
-                          isInTransition: line.inTransition ?? false)
+                          isInTransition: line.inTransition ?? false,
+                          publishedModes: PlayerModes(shuffle: line.shuffle, repeatMode: line.repeatMode))
         let names = Set(line.queueAbilities ?? [])
         let abilities = QueueAbilities(QueueAbilities.names.filter { names.contains($0.name) }.map(\.ability))
         let items = (line.queue ?? []).map { entry in
@@ -305,6 +307,8 @@ private struct BridgeLine: Decodable {
     var transition: Transition?
     var queueAbilities: [String]?
     var queue: [QueueEntry]?
+    var shuffle: Bool?
+    var repeatMode: RepeatMode?
 
     struct AudioFormat: Decodable {
         var codec: String?

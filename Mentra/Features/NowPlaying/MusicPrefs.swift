@@ -59,16 +59,15 @@ enum PauseCollapse: String, PrefValue, CaseIterable, Identifiable {
     }
 }
 
-/// The control left of the transport buttons in the expanded island.
-enum LeftButton: String, PrefValue, CaseIterable, Identifiable {
-    case heart, shuffle, repeatMode = "repeat", hidden = "none"
+enum LeftButtons: String, PrefValue, CaseIterable, Identifiable {
+    case shuffleAndRepeat = "shuffle", favoriteAndRepeat = "heart", repeatOnly = "repeat", hidden = "none"
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .heart: "Favorite"
-        case .shuffle: "Shuffle"
-        case .repeatMode: "Repeat"
+        case .shuffleAndRepeat: "Shuffle and Repeat"
+        case .favoriteAndRepeat: "Favorite and Repeat"
+        case .repeatOnly: "Repeat"
         case .hidden: "None"
         }
     }
@@ -77,7 +76,7 @@ enum LeftButton: String, PrefValue, CaseIterable, Identifiable {
 extension Prefs {
     static let musicSource = PrefKey("music.source", MusicSource.auto)
     static let collapseOnPause = PrefKey("music.collapseOnPause", PauseCollapse.thirtySeconds)
-    static let musicLeftButton = PrefKey("music.leftButton", LeftButton.shuffle)
+    static let musicLeftButtons = PrefKey("music.leftButton", LeftButtons.shuffleAndRepeat)
     /// The app the island opens when it cannot tell which app plays, and from Nothing Playing.
     static let defaultPlayer = PrefKey("music.defaultPlayer", ScriptablePlayer.music)
     static let matchSongColor = PrefKey("music.matchSongColor", true)

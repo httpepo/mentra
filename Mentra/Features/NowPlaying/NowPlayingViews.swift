@@ -211,7 +211,7 @@ private struct TrackPanel: View {
                     }
                     .transition(.blurReplace)
                 }
-                ControlsRow(service: service, isShowingQueue: $isShowingQueue)
+                ControlsRow(service: service, tint: tint, isShowingQueue: $isShowingQueue)
             }
         }
         .animation(.smooth(duration: 0.3), value: track.artwork?.data)
@@ -332,13 +332,14 @@ private struct ScrubBar: View {
 
 private struct ControlsRow: View {
     let service: NowPlayingService
+    let tint: Color
     @Binding var isShowingQueue: Bool
-    @AppStorage(Prefs.musicLeftButton) private var leftButton: LeftButton
+    @AppStorage(Prefs.musicLeftButtons) private var leftButtons: LeftButtons
 
     var body: some View {
         HStack(spacing: 0) {
-            ModeButton(kind: leftButton, modes: currentModes) { service.performLeftButton(leftButton) }
-                .contextMenu { leftButtonMenu }
+            modeButtons
+                .contextMenu { modesMenu }
                 .frame(width: Self.sideWidth, alignment: .leading)
             Spacer(minLength: 0)
             HStack(spacing: 24) {
@@ -371,57 +372,86 @@ private struct ControlsRow: View {
         isShowingQueue || service.upNext != nil
     }
 
-    private var currentModes: PlayerModes? {
-        guard let modes = service.modes, modes.player == service.scriptablePlayer else { return nil }
-        return modes
+    private var modeButtons: some View {
+        HStack(spacing: 4) {
+            switch leftButtons {
+            case .shuffleAndRepeat:
+                shuffleButton
+                repeatButton
+            case .favoriteAndRepeat:
+                favoriteButton
+                repeatButton
+            case .repeatOnly:
+                repeatButton
+            case .hidden:
+                Color.clear
+            }
+        }
+    }
+
+    private var shuffleButton: some View {
+        let shuffle = service.modes.shuffle
+        return ModeButton(symbol: "shuffle", title: shuffle.map { $0 ? "Shuffle On" : "Shuffle Off" } ?? "Shuffle",
+                          isOn: shuffle, tint: tint, action: service.toggleShuffle)
+    }
+
+    private var repeatButton: some View {
+        let mode = service.modes.repeatMode
+        return ModeButton(symbol: mode == .one ? "repeat.1" : "repeat", title: mode.map(repeatTitle) ?? "Repeat",
+                          isOn: mode.map { $0 != .off }, tint: tint, action: service.cycleRepeat)
+    }
+
+    private var favoriteButton: some View {
+        let favorited = service.modes.favorited
+        return ModeButton(symbol: favorited == true ? "heart.fill" : "heart", title: "Favorite",
+                          isOn: favorited, tint: tint, action: service.toggleFavorite)
+    }
+
+    private func repeatTitle(_ mode: RepeatMode) -> String {
+        "Repeat \(mode.title(in: service.scriptablePlayer))"
     }
 
     /// Every mode the playing app has, then the choice of button. With an app Mentra cannot ask, only the choice.
-    @ViewBuilder private var leftButtonMenu: some View {
-        if let modes = currentModes {
-            Toggle("Shuffle", isOn: Binding(get: { modes.shuffle }, set: { service.setShuffle($0) }))
-            ForEach(modes.player.repeatModes, id: \.self) { mode in
-                Toggle("Repeat \(mode.title(in: modes.player))",
-                       isOn: Binding(get: { modes.repeatMode == mode }, set: { if $0 { service.setRepeat(mode) } }))
+    @ViewBuilder private var modesMenu: some View {
+        let modes = service.modes
+        if let shuffle = modes.shuffle {
+            Toggle("Shuffle", isOn: Binding(get: { shuffle }, set: { service.perform(.shuffle($0)) }))
+        }
+        if let current = modes.repeatMode {
+            ForEach(service.repeatModes, id: \.self) { mode in
+                Toggle(repeatTitle(mode),
+                       isOn: Binding(get: { current == mode }, set: { if $0 { service.perform(.repeatMode(mode)) } }))
             }
-            if let favorited = modes.favorited {
-                Toggle("Favorite", isOn: Binding(get: { favorited }, set: { service.setFavorite($0) }))
-            }
+        }
+        if let favorited = modes.favorited {
+            Toggle("Favorite", isOn: Binding(get: { favorited }, set: { service.perform(.favorite($0)) }))
+        }
+        if modes != PlayerModes() {
             Divider()
         }
-        Picker("Left Button", selection: $leftButton) {
-            ForEach(LeftButton.allCases) { Text($0.title).tag($0) }
+        Picker("Left Buttons", selection: $leftButtons) {
+            ForEach(LeftButtons.allCases) { Text($0.title).tag($0) }
         }
         .pickerStyle(.menu)
     }
 }
 
-/// Favorite, shuffle or repeat, as the user picked. Dimmed when the playing app cannot be asked.
+/// Dimmed when the playing app cannot be asked.
 private struct ModeButton: View {
-    let kind: LeftButton
-    let modes: PlayerModes?
+    let symbol: String
+    let title: String
+    let isOn: Bool?
+    let tint: Color
     let action: () -> Void
 
     var body: some View {
-        switch kind {
-        case .hidden:
-            Color.clear
-        case .heart:
-            toggle(symbol: modes?.favorited == true ? "heart.fill" : "heart", isOn: modes?.favorited == true,
-                   isAvailable: modes?.favorited != nil)
-        case .shuffle:
-            toggle(symbol: "shuffle", isOn: modes?.shuffle == true, isAvailable: modes != nil)
-        case .repeatMode:
-            toggle(symbol: modes?.repeatMode == .one ? "repeat.1" : "repeat", isOn: (modes?.repeatMode ?? .off) != .off,
-                   isAvailable: modes != nil)
-        }
-    }
-
-    private func toggle(symbol: String, isOn: Bool, isAvailable: Bool) -> some View {
-        IslandButton(symbol: symbol, size: 13, action: action)
-            .opacity(isOn ? 1 : 0.4)
-            .disabled(!isAvailable)
-            .help(kind.title)
+        let isLit = isOn == true
+        IslandButton(symbol: symbol, size: 13, tint: isLit ? tint : .white, action: action)
+            .opacity(isLit ? 1 : 0.55)
+            .background(tint.opacity(isLit ? 0.2 : 0), in: .rect(cornerRadius: 8))
+            .animation(.smooth(duration: 0.2), value: isLit)
+            .disabled(isOn == nil)
+            .help(title)
     }
 }
 
@@ -441,6 +471,7 @@ private struct QueueButton: View {
 private struct IslandButton: View {
     let symbol: String
     let size: CGFloat
+    var tint: Color = .white
     let action: () -> Void
 
     var body: some View {
@@ -452,18 +483,19 @@ private struct IslandButton: View {
                 .contentShape(Rectangle())
                 .animation(.smooth(duration: 0.2), value: symbol)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(tint: tint))
     }
 }
 
 private struct PressableStyle: ButtonStyle {
     /// How far the label shrinks while pressed.
     var pressedScale: CGFloat = 0.86
+    var tint: Color = .white
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.35))
+            .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.35))
             .scaleEffect(configuration.isPressed ? pressedScale : 1)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
