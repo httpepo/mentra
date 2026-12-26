@@ -10,15 +10,26 @@ import tokenize
 
 USAGE = """usage: Tools/check-new-code.py [BASE [COMMIT]]
 
-Fails when the code has a comment that BASE does not have, or an old comment with a new word in it.
+Fails when the code has a comment that BASE does not have, an old comment with a new word in it, or
+one more SwiftUI animation that never ends.
 BASE is where the branch left it, origin/main by default. COMMIT is the files on disk by default."""
 
-ADVICE = """
+COMMENT_ADVICE = """
 This project takes no new comment and no TO-DO in code, and no new word in an old comment.
 Say it in the name of the type, the function or the test, or put the reason in ARCHITECTURE.md.
 If your change made an old comment false, delete it or cut the false part.
 A comment that a tool has to read needs the owner's yes. Then write it as:
   owner-approved: <why the tool needs it>, until <YYYY-MM-DD>, by <name>"""
+
+ANIMATION_ADVICE = """
+SwiftUI draws the whole island again for every frame of this. One such mark took 10% of a core in 1.4.0.
+For a mark that moves in a loop, use .loopedByWindowServer(_:) from Mentra/Island/WindowServerLoop.swift.
+For the song's position, use SongClock from Mentra/Features/NowPlaying/NowPlayingViews.swift.
+An animation that leaves the screen within seconds needs the owner's yes. Then end its line with:
+  // owner-approved: <why it ends>, until <YYYY-MM-DD>, by <name>"""
+
+ENDLESS_ANIMATION = re.compile(r"\bTimelineView\(\s*\.animation\b|\.repeatForever\(|\.phaseAnimator\((?!.*\btrigger:)|"
+                               r"\.symbolEffect\(\s*\.(?:breathe|pulse|variableColor|rotate|wiggle|bounce)\b(?!.*\bvalue:)")
 
 APPROVAL = re.compile(r"owner-approved: .{10,}?, until (\d{4}-\d{2}-\d{2}), by \w")
 MARKERS = re.compile(r"^\s*(?://+|/\*+|\*+/|\*+|#+)|\*+/\s*$")
@@ -230,11 +241,25 @@ def new_comments(old, new):
             source.subtract(wanted)
 
 
-def approval_problem(text, today):
-    found = APPROVAL.search(text)
-    if not found:
-        return "new or reworded comment"
-    return f"approval ran out on {found.group(1)}" if found.group(1) < today else None
+def endless_animations(path, text):
+    if not (path.startswith("Mentra/") and path.endswith(".swift")):
+        return []
+    return [[Line(path, number, " ".join(line.split()))] for number, line in enumerate(text.split("\n"), 1) if ENDLESS_ANIMATION.search(line)]
+
+
+def new_animations(old, new):
+    growth = collections.Counter(line.path for [line] in new)
+    growth.subtract(line.path for [line] in old)
+    return [block for block in unmatched(new, [line.text for [line] in old]) if growth[block[0].path] > 0]
+
+
+def approval_is_missing(line):
+    return not APPROVAL.search(line.text)
+
+
+def approval_ran_out(line):
+    found = APPROVAL.search(line.text)
+    return bool(found) and found.group(1) < datetime.date.today().isoformat()
 
 
 def changed_paths(base, commit):
@@ -253,24 +278,25 @@ def read_file(path, commit):
 
 
 def problems(base, commit):
-    today = datetime.date.today().isoformat()
     before, now = changed_paths(base, commit)
-    old = [block for path in before for block in comment_blocks(path, read_file(path, base))]
-    new = [block for path in now if commit or os.path.isfile(path) for block in comment_blocks(path, read_file(path, commit))]
-    for block in new_comments(old, new):
-        for line in block:
-            problem = approval_problem(line.text, today)
-            if problem:
-                yield line, problem
+    before = {path: read_file(path, base) for path in before}
+    now = {path: read_file(path, commit) for path in now if commit or os.path.isfile(path)}
+
+    def additions(read, compare):
+        old, new = ([block for path in files for block in read(path, files[path])] for files in (before, now))
+        return [line for block in compare(old, new) for line in block if approval_is_missing(line)]
+
+    for line in additions(comment_blocks, new_comments):
+        yield line, "new or reworded comment", COMMENT_ADVICE
+    for line in additions(endless_animations, new_animations):
+        yield line, "SwiftUI animation that never ends", ANIMATION_ADVICE
 
     where = [commit] if commit else ["--untracked"]
     approved = git("grep", "-lz", "-e", "owner-approved:", *where, expected=(0, 1)).split("\0")
     for path in (name.split(":", 1)[1] if commit else name for name in filter(None, approved)):
         for block in comment_blocks(path, read_file(path, commit)):
-            for line in block:
-                problem = approval_problem(line.text, today)
-                if "owner-approved:" in line.text and problem and problem.startswith("approval"):
-                    yield line, problem
+            for line in filter(approval_ran_out, block):
+                yield line, "approval ran out", "\nAsk the owner for a new date, or remove what the line allows."
 
 
 def main():
@@ -284,10 +310,10 @@ def main():
         return
     os.chdir(git("rev-parse", "--show-toplevel").strip())
     found = sorted(set(problems(git("merge-base", base, commit or "HEAD").strip(), commit)))
-    for line, problem in found:
+    for line, problem, _ in found:
         print(f"{line.path}:{line.number}: error: {problem}: {line.text}")
     if found:
-        sys.exit(ADVICE)
+        sys.exit("\n".join(dict.fromkeys(advice for _, _, advice in found)))
 
 
 main()

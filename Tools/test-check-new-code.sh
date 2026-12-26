@@ -36,6 +36,11 @@ expect "$comment" 'the header of Tools/make-icon.swift in 1.4.0' 2710182^ 271018
 expect nothing 'the commit of 1.2.0 that only cut comments' 11ac16a^ 11ac16a
 expect nothing 'a commit of 1.3.0 without comments' 508ef02^ 508ef02
 
+animation='SwiftUI animation that never ends'
+expect "$animation" 'the AutoMix commit of 1.2.0' a392010^ a392010
+expect "$animation" 'the Up Next commit of 1.2.0' 23e0cb8^ 23e0cb8
+expect "$animation" 'the agent commit of 1.0.0' 371d001^ 371d001
+
 canvas='/// The window canvas: room for the largest island'
 expect_change "$comment" 'an old comment with new words' Metrics.swift \
   "$canvas, its top curves and its shadow." "$canvas, its top curves and the overshoot as it opens."
@@ -48,8 +53,17 @@ expect_change nothing 'slashes in a string' Page.swift 'let page = ""' 'let page
 expect_change nothing 'a comment that moves with its code' Size.swift \
   '/// Points.\nlet size = 3\nlet gap = 1' 'let gap = 1\n/// Points.\nlet size = 3'
 
+view=Mentra/Features/Calendar/NowLine.swift
+expect_change "$animation" 'a pulse that repeats' $view 'line' 'line.animation(.easeInOut.repeatForever(), value: on)'
+expect_change nothing 'animations that end' $view 'Image(systemName: "bolt")' \
+  'Image(systemName: "bolt").symbolEffect(.bounce, value: count)\nTimelineView(.everyMinute) { _ in }'
+expect_change nothing 'an old animation with another pace' $view \
+  'TimelineView(.animation(minimumInterval: 0.25)) { _ in }' 'TimelineView(.animation(minimumInterval: 1.0 / 3)) { _ in }'
+
 approval='let size = 3 // owner-approved: a linter reads this line, until'
 expect_change nothing 'an approval that still holds' Size.swift 'let size = 3' "$approval 2999-12-31, by Pepo"
+expect_change nothing 'an approved animation' $view 'line' \
+  'TimelineView(.animation) { _ in } // owner-approved: it leaves with the scan, until 2999-12-31, by Pepo'
 expect_change 'approval ran out' 'an old approval' Size.swift "$approval 2020-01-01, by Pepo" "$approval 2020-01-01, by Pepo"
 
 [ "$failures" -eq 0 ] || exit 1
