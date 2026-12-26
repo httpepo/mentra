@@ -53,21 +53,23 @@ private struct IslandContent: View {
     var body: some View {
         let presentation = model.presentation
         ZStack {
-            switch presentation {
-            case .idle:
-                Color.clear
-            case .overlay(let overlay):
-                OverlayView(overlay: overlay, metrics: model.metrics)
-            case .activity(let activity):
-                ActivityView(activity: activity, hub: model.hub, metrics: model.metrics)
-            case .expanded(let page):
-                ExpandedView(model: model, page: page)
-            case .dropping(let zone):
-                FileDropView(zone: zone, metrics: model.metrics)
+            Group {
+                switch presentation {
+                case .idle:
+                    Color.clear
+                case .overlay(let overlay):
+                    OverlayView(overlay: overlay, metrics: model.metrics)
+                case .activity(let activity):
+                    ActivityView(activity: activity, hub: model.hub, metrics: model.metrics)
+                case .expanded(let page):
+                    ExpandedView(model: model, page: page)
+                case .dropping(let zone):
+                    FileDropView(zone: zone, metrics: model.metrics)
+                }
             }
+            .id(presentation.contentID)
+            .transition(.blurReplace)
         }
-        .id(presentation.contentID)
-        .transition(.blurReplace)
     }
 }
 

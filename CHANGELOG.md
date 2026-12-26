@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The music page no longer shows outside the black island for a moment while the island opens or closes. The other pages, the AirPods card and the drop zones no longer do either. What the island showed before now fades out instead of vanishing.
 - Mentra no longer keeps a CPU core about 10% busy while music plays or a Claude Code session runs. The moving bars and the session's mark look the same and now take 0.5% or less. The open music page takes less than half of what it did. The Now Playing card on the lock screen takes less too. The **Up Next** card and an AutoMix transition still take more for the few seconds they last.
 - Moving the pointer elsewhere on the screen no longer costs Mentra about 5% of a core.
 - With **Hide in Full Screen** on, the island opens again when you leave full screen with the pointer on the notch. While the island is hidden, Mentra no longer follows the pointer.

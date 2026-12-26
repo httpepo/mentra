@@ -22,6 +22,8 @@ A global `mouseMoved` monitor gets every move of the pointer anywhere on the Mac
 
 Each presentation maps to one `IslandSize`, and `NotchMetrics` turns a size into points for the current screen. No flag such as `isShowingOverlay` exists to fall out of sync with the others.
 
+When the presentation changes, `IslandContent` swaps its content inside a `ZStack` that stays, never at its own root. A transition at the root belongs to the container outside, together with every modifier applied there. SwiftUI then makes a new clip for each page, already at its final size, and moves the page that leaves behind the black shape. For about 150 ms the page showed outside the island, until the shape caught up with it.
+
 While the island is expanded, overlays show as a small badge in its header instead of collapsing the panel. Pressing a volume key while reading the weather page does not close it.
 
 ## The window server plays the animations that never end
