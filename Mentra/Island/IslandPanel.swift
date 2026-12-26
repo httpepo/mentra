@@ -18,6 +18,7 @@ final class IslandPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         animationBehavior = .none
         ignoresMouseEvents = true
+        allowsToolTipsWhenApplicationIsInactive = true
     }
 
     override var canBecomeKey: Bool { true }
