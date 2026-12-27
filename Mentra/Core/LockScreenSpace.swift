@@ -2,52 +2,10 @@ import AppKit
 
 @MainActor
 enum LockScreenSpace {
-    private typealias MainConnection = @convention(c) () -> Int32
-    private typealias SpaceCreate = @convention(c) (Int32, Int32, CFDictionary?) -> UInt64
-    private typealias SpaceSetAbsoluteLevel = @convention(c) (Int32, UInt64, Int32) -> Int32
-    // These two return nothing: reading a result from them reads a leftover register.
-    private typealias ShowSpaces = @convention(c) (Int32, CFArray) -> Void
-    private typealias AddWindows = @convention(c) (Int32, UInt64, CFArray, Int32) -> Void
-    private typealias CopySpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
-
-    private static let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-    private static let mainConnection = function("SLSMainConnectionID", as: MainConnection.self)
-    private static let spaceCreate = function("SLSSpaceCreate", as: SpaceCreate.self)
-    private static let setAbsoluteLevel = function("SLSSpaceSetAbsoluteLevel", as: SpaceSetAbsoluteLevel.self)
-    private static let showSpaces = function("SLSShowSpaces", as: ShowSpaces.self)
-    private static let addWindows = function("SLSSpaceAddWindowsAndRemoveFromSpaces", as: AddWindows.self)
-    private static let copySpacesForWindows = function("SLSCopySpacesForWindows", as: CopySpacesForWindows.self)
-
-    private static let absoluteLevel: Int32 = 400
-    private static let removeFromOtherSpaces: Int32 = 7
-    private static let anySpaceMask: Int32 = 0xFFFF
-
-    private static var space: UInt64?
-
-    private static func function<T>(_ name: String, as type: T.Type) -> T? {
-        skyLight.flatMap { dlsym($0, name) }.map { unsafeBitCast($0, to: type) }
-    }
-
     @discardableResult
     static func attach(_ window: NSWindow, levelOffset: Int = 1) -> Bool {
         window.canBecomeVisibleWithoutLogin = true
         window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + levelOffset)
-        guard window.windowNumber > 0, let connection = mainConnection?(), let addWindows, let showSpaces,
-              let copySpacesForWindows, let space = ensureSpace(connection: connection) else { return false }
-        let windows = [NSNumber(value: window.windowNumber)] as CFArray
-        showSpaces(connection, [NSNumber(value: space)] as CFArray)
-        addWindows(connection, space, windows, removeFromOtherSpaces)
-        let spaces = copySpacesForWindows(connection, anySpaceMask, windows)?.takeRetainedValue() as? [NSNumber] ?? []
-        return spaces.contains { $0.uint64Value == space }
-    }
-
-    private static func ensureSpace(connection: Int32) -> UInt64? {
-        if let space { return space }
-        guard let spaceCreate, let setAbsoluteLevel else { return nil }
-        let created = spaceCreate(connection, 1, nil)
-        guard created != 0 else { return nil }
-        _ = setAbsoluteLevel(connection, created, absoluteLevel)
-        space = created
-        return created
+        return PrivateSpace.lockScreen.attach(window)
     }
 }
