@@ -1,27 +1,18 @@
 import AppKit
 
-/// The island's size classes. Each presentation maps to exactly one.
 enum IslandSize: Equatable {
-    /// Matches the hardware notch (or the synthetic pill on screens without one).
     case notch
-    /// The notch plus a wing on each side, for live activities.
     case compact
-    /// Like compact with wider wings, for overlays that show a level or a short label.
     case hud
-    /// A small card under the notch, for richer overlays such as AirPods.
     case medium
-    /// The full panel shown on hover or click.
     case expanded
 }
 
 struct NotchRadii: Equatable {
-    /// The outward curve where the island meets the top edge of the screen.
     var top: CGFloat
     var bottom: CGFloat
 }
 
-/// Island geometry for one screen, derived from its notch. All sizes are the island's body;
-/// the drawn shape adds `radii.top` on each side for the curves that meet the screen edge.
 struct NotchMetrics: Equatable {
     var notch: CGSize
     var hasHardwareNotch: Bool
@@ -47,10 +38,8 @@ struct NotchMetrics: Equatable {
         notch = CGSize(width: max(size.width + widthAdjust, 80), height: max(size.height + heightAdjust, 16))
     }
 
-    /// Width of each side area beside the notch in the compact island.
     var wing: CGFloat { (notch.height + 14).rounded() }
 
-    /// Width of each side area in the `hud` island.
     var hudWing: CGFloat { (notch.height * 2.7).rounded() }
 
     func size(for size: IslandSize) -> CGSize {
@@ -72,7 +61,6 @@ struct NotchMetrics: Equatable {
         }
     }
 
-    /// The window canvas: room for the largest island and its top curves.
     var canvas: CGSize {
         let largest = size(for: .expanded)
         return CGSize(width: largest.width + 2 * radii(for: .expanded).top + 100, height: largest.height + 60)

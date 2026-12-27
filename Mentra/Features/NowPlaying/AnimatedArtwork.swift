@@ -4,43 +4,28 @@ import Observation
 import os
 import Security
 
-/// How Mentra signs its Apple Music API requests.
 enum AppleMusicRoute: Equatable {
-    /// MusicKit signs them. That works only when Mentra is signed with a team whose App ID has the MusicKit
-    /// App Service.
     case musicKit
-    /// Each request carries the developer token saved in Music settings.
     case developerToken(DeveloperToken)
 }
 
-/// Whether Mentra can use the Apple Music API, as Music settings reports it.
 enum AppleMusicAccess: Equatable {
     case checking
     case ready(AppleMusicRoute)
-    /// MusicKit failed for the reason given, and no developer token is saved.
     case notSetUp(musicKitError: String)
     case tokenExpired(Date)
-    /// Apple Music answered 401 or 403 to the saved token.
     case tokenRejected
-    /// Apple Music could not be reached to check the token. The next song checks again.
     case unreachable
 }
 
-/// Whether macOS lets Mentra use Apple Music. MusicKit signs no request until it does.
 enum AppleMusicPermission: Equatable {
-    /// macOS has not asked yet. Allow Apple Music… in Music settings asks.
     case notAsked
     case allowed
-    /// Turned off in Privacy & Security, where only the user can turn it back on.
     case denied
-    /// A configuration profile or Screen Time blocks it, and the user cannot change that in Mentra.
     case restricted
 }
 
 extension AppleMusicPermission {
-    /// Reads MusicKit's status into the cases Mentra acts on. A status a later macOS adds counts as allowed:
-    /// trying MusicKit is harmless, since macOS refuses the request when it may not run, and Status then
-    /// shows MusicKit's own reason.
     init(_ status: MusicAuthorization.Status) {
         switch status {
         case .notDetermined: self = .notAsked
@@ -52,37 +37,27 @@ extension AppleMusicPermission {
     }
 }
 
-/// The animated artwork for one song.
 enum MotionArt: Equatable {
     case unavailable(Reason)
     case searching
-    /// The catalog has no matching song, or its album has no motion artwork.
     case none
-    /// An HLS stream of the album's motion artwork.
     case ready(URL)
 
     enum Reason: Equatable {
         case turnedOff
-        /// No route works. `AnimatedArtwork.access` says why.
         case noAccess
-        /// The last lookup failed, for example offline. The album's next song tries again.
         case lookupFailed
     }
 }
 
-/// Finds the motion artwork of the playing song's album through the Apple Music API. While the setting is off,
-/// it sends nothing to Apple except the access check that Music settings shows.
 @MainActor
 @Observable
 final class AnimatedArtwork {
     private(set) var access: AppleMusicAccess = .checking
-    /// Whether macOS lets Mentra use Apple Music, as of the latest access check or request.
     private(set) var permission = AppleMusicPermission(MusicAuthorization.currentStatus)
-    /// The token in the Keychain, as of the latest access check.
     private(set) var savedToken: DeveloperToken?
     private var isEnabled = Prefs.get(Prefs.animatedArtwork)
     private var cache = MotionArtCache(file: AnimatedArtwork.cacheFile)
-    /// Lookups without a result yet: under way, or failed until the album's next song.
     private var attempts: [AlbumKey: Attempt] = [:]
 
     @ObservationIgnored private var followed: Track?
@@ -115,7 +90,6 @@ final class AnimatedArtwork {
         }
     }
 
-    /// Follows the playing song. NowPlayingService calls this when the song or a music setting changes.
     func follow(_ track: Track?, enabled: Bool) {
         if enabled != isEnabled { isEnabled = enabled }
         followed = track
@@ -123,9 +97,6 @@ final class AnimatedArtwork {
         Task { await lookUpFollowed() }
     }
 
-    /// Runs the access check unless one ran this session and its answer still holds. A permission changed in
-    /// System Settings since that check means the answer no longer holds. Neither does "not set up", because
-    /// MusicKit can start working minutes after the App ID gets the MusicKit App Service.
     func checkAccessIfNeeded() {
         if AppleMusicPermission(MusicAuthorization.currentStatus) != permission { accessCheck = nil }
         if case .notSetUp = access { accessCheck = nil }
@@ -136,8 +107,6 @@ final class AnimatedArtwork {
         }
     }
 
-    /// Asks macOS to let Mentra use Apple Music, then checks access again. macOS shows its prompt only while
-    /// the permission has never been asked for.
     func askForAppleMusic() {
         Task {
             permission = AppleMusicPermission(await MusicAuthorization.request())
@@ -159,7 +128,6 @@ final class AnimatedArtwork {
         }
     }
 
-    /// Checks access again after the token changed, then looks up the playing song, failed albums included.
     private func restart() {
         accessCheck = nil
         attempts = attempts.filter { $0.value == .searching }
@@ -181,15 +149,12 @@ final class AnimatedArtwork {
             let reason = (error as? AppleMusicFailure).map { "\($0)" } ?? (error as? URLError).map { "URLError \($0.errorCode)" }
             NSLog("Mentra: animated artwork lookup failed: \(reason ?? "\(type(of: error))")")
             if error as? AppleMusicFailure == .rejected {
-                // The route stopped working. Check again so settings show why; the album's next song retries.
                 accessCheck = nil
                 Task { _ = await currentAccess() }
             }
         }
     }
 
-    /// The session's access check, run once and shared by every caller until a token change or a failure
-    /// clears it.
     private func currentAccess() async -> AppleMusicAccess {
         if let accessCheck { return await accessCheck.value.access }
         access = .checking
@@ -213,10 +178,6 @@ final class AnimatedArtwork {
         var token: DeveloperToken?
     }
 
-    /// Tries MusicKit first, since it needs no token, then the saved token. MusicKit is tried only once Apple Music
-    /// is allowed, because until then it refuses every request. Each route is tested with the API's connectivity
-    /// check. MusicKit sends nothing when it cannot get a developer token. This runs off the main actor, because
-    /// reading the Keychain can wait on a system prompt.
     nonisolated private static func findAccess(session: URLSession, permission: AppleMusicPermission) async -> AccessCheck {
         let token = tokenKeychain.read().flatMap(DeveloperToken.init)
         var musicKitError = "Apple Music is not allowed for Mentra."
@@ -240,7 +201,6 @@ final class AnimatedArtwork {
         }
     }
 
-    /// Searches the catalog for the song, then reads the motion artwork of the album it matched.
     nonisolated private static func findMotion(for song: SongQuery, route: AppleMusicRoute, storefront: String,
                                                session: URLSession) async throws -> AlbumMotion {
         let songs = try AppleMusicAPI.parseSearch(
@@ -283,8 +243,6 @@ private let artworkLog = Logger(subsystem: "app.mentra.Mentra", category: "artwo
 
 #if DEBUG
 extension AnimatedArtwork {
-    /// Looks up `song` the way a playing song is looked up, logs what it found, and writes Apple's raw answers to
-    /// `folder`, for checking the parsers against what the API really returns.
     func debugLookUp(_ song: SongQuery, writingTo folder: URL) {
         Task {
             guard case .ready(let route) = await currentAccess() else {
@@ -309,7 +267,6 @@ extension AnimatedArtwork {
         }
     }
 
-    /// Fetches `path` from the Apple Music API through the working route and writes the raw answer to `file`.
     func debugFetch(_ path: String, writingTo file: URL) {
         Task {
             guard case .ready(let route) = await currentAccess(),
@@ -327,12 +284,10 @@ extension AnimatedArtwork {
 }
 #endif
 
-/// The developer token in the login keychain.
 private let tokenKeychain = KeychainItem(service: "apple-music", account: "developer-token",
                                          label: "Mentra Apple Music developer token")
 
 private extension AppleMusicAccess {
-    /// The access without the token itself, for the log.
     var logSummary: String {
         switch self {
         case .ready(.musicKit): "ready through MusicKit"

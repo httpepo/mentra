@@ -1,8 +1,6 @@
 import CoreImage
 import Vision
 
-/// Finds the largest face in a camera frame and measures it. Safe to call from any one thread at a time;
-/// a lock serializes callers so the model never runs twice at once.
 final class FaceAnalyzer: @unchecked Sendable {
     private let embedder: FaceEmbedder
     private let lock = NSLock()

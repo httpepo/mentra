@@ -1,6 +1,5 @@
 import CoreGraphics
 
-/// The virtual key codes the unlock types (`kVK_` in Carbon's Events.h).
 enum KeyCode: CGKeyCode {
     case a = 0x00
     case returnKey = 0x24
@@ -8,19 +7,14 @@ enum KeyCode: CGKeyCode {
     case shift = 0x38
 }
 
-/// One step of typing the saved password into the lock screen.
 enum KeyStep: Equatable {
-    /// Declares user activity, which wakes the display.
     case wake
     case pause(milliseconds: Int)
     case key(KeyCode, isDown: Bool, flags: CGEventFlags)
-    /// Text the event carries itself, so the keyboard layout does not matter.
     case text([UInt16], isDown: Bool)
 }
 
 enum KeystrokePlan {
-    /// Wakes the display, taps Shift to show and focus the password field, presses Command-A a quarter
-    /// second later to clear it, types the password, then presses Return.
     static func unlock(typing password: String) -> [KeyStep] {
         var steps: [KeyStep] = [
             .wake,
@@ -41,8 +35,6 @@ enum KeystrokePlan {
         return steps
     }
 
-    /// The text's UTF-16 units, one per event, except that a surrogate pair goes as one event:
-    /// half of a pair is not a character.
     static func textUnits(_ text: String) -> [[UInt16]] {
         var events: [[UInt16]] = []
         for unit in text.utf16 {

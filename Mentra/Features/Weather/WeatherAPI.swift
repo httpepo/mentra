@@ -1,7 +1,5 @@
 import Foundation
 
-/// The services the weather feature calls, and the parsers that turn their JSON into Mentra's types.
-/// Every check on a response happens here, so code past these functions trusts what it gets.
 enum WeatherAPI {
     static let approximateLocationURL = URL(string: "https://ipapi.co/json/")!
 
@@ -33,7 +31,6 @@ enum WeatherAPI {
         return components.url!
     }
 
-    /// Returns the body of a successful response, or throws the reason the service gave for failing.
     static func validate(_ data: Data, status: Int) throws -> Data {
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
@@ -125,8 +122,6 @@ struct WeatherAPIError: LocalizedError, Equatable {
     var errorDescription: String? { message }
 }
 
-// MARK: - Wire formats, named exactly as the services name their fields
-
 private struct ErrorBody: Decodable {
     let reason: String?
 }
@@ -163,7 +158,6 @@ private struct ForecastResponse: Decodable {
 }
 
 private struct CitySearchResponse: Decodable {
-    /// Missing, not empty, when nothing matches.
     let results: [Result]?
 
     struct Result: Decodable {

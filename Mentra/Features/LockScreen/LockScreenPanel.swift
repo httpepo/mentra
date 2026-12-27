@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The borderless, non-activating panel that carries the card. It never becomes key or main, so the password
-/// field keeps the keyboard, and a click on a button acts at once without activating Mentra.
 final class LockScreenPanel: NSPanel {
     private let nowPlaying: NowPlayingService
     private let content: CardHostingView
@@ -38,8 +36,6 @@ private final class CardHostingView: NSHostingView<LiveCard> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The card with the live song, its lyrics when both lyrics switches are on, and the buttons wired to the
-/// playing app. It sits at the bottom of the panel, so a lyric line grows it upward.
 private struct LiveCard: View {
     let nowPlaying: NowPlayingService
     let scale: CGFloat
@@ -54,7 +50,6 @@ private struct LiveCard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        // When the song goes away the card fades out here, and the service orders the panel out after the fade.
         .animation(.easeOut(duration: HiddenReason.nothingPlaying.fadeOut), value: playback.track == nil)
     }
 

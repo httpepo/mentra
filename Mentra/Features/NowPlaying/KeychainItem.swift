@@ -1,14 +1,9 @@
 import Foundation
 import Security
 
-/// A secret Mentra keeps in the login keychain. The service is Mentra's bundle ID plus `service`, so a copy that
-/// runs under another bundle ID never reads the user's items. A locally signed Mentra cannot use the data
-/// protection keychain, which needs a team, so the items live in the file-based keychain, readable by Mentra.
 struct KeychainItem: Sendable {
-    /// Appended to the bundle ID, such as "apple-music".
     let service: String
     let account: String
-    /// What Keychain Access shows for the item.
     let label: String
 
     func read() -> String? {

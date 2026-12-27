@@ -80,7 +80,6 @@ struct EqualizerSettingsPane: View {
     }
 }
 
-/// A short status with a dot, the action it calls for, and a line that explains it when it needs explaining.
 private struct EQStatusRow: View {
     let service: EqualizerService
 
@@ -149,10 +148,8 @@ private struct EQStatusRow: View {
     }
 }
 
-/// The curve's response on a log frequency axis, with a point per band that drags between -12 and +12 dB.
 struct EQCurveEditor: View {
     let gains: EQGains
-    /// The curve belongs to the default, not the app shown, so it draws fainter.
     var isInherited = false
     let setGain: (EQBand, Double) -> Void
 
@@ -243,7 +240,6 @@ struct EQCurveEditor: View {
         }
     }
 
-    /// Dragging anywhere moves the band nearest to where the drag began; a click sets it there at once.
     private func drag(plot: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in

@@ -1,11 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Display brightness through the private DisplayServices framework, loaded at runtime.
-/// Every call fails softly, returning nil or false, when the framework or its functions are missing or
-/// the display has no brightness control, as with most external displays. Safe to call from any thread.
 enum DisplayBrightness {
-    /// The display the brightness keys control: the built-in one, else the main display.
     static var keyDisplay: CGDirectDisplayID {
         var displays = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0

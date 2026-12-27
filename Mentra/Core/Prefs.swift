@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// One user preference: the UserDefaults key it lives under and the value it has until the user changes it.
-/// Declare each preference once, as a `static let` on `Prefs`, and read it everywhere through that declaration.
 struct PrefKey<Value: PrefValue> {
     let name: String
     let defaultValue: Value
@@ -12,7 +10,6 @@ struct PrefKey<Value: PrefValue> {
     }
 }
 
-/// A type a preference can hold. Enums opt in by declaring a `String` raw value and conforming.
 protocol PrefValue {
     init?(storedValue: Any)
     var storedValue: Any { get }
@@ -46,7 +43,6 @@ extension PrefValue where Self: RawRepresentable, RawValue == String {
     var storedValue: Any { rawValue }
 }
 
-/// The namespace every preference is declared on. Features add their own keys in an extension in their folder.
 enum Prefs {
     static func get<Value>(_ key: PrefKey<Value>) -> Value {
         UserDefaults.standard.object(forKey: key.name).flatMap(Value.init(storedValue:)) ?? key.defaultValue
@@ -56,7 +52,6 @@ enum Prefs {
         UserDefaults.standard.set(value.storedValue, forKey: key.name)
     }
 
-    /// Returns every preference to its default. Launch at Login lives in the system, not here, so it is untouched.
     static func resetAll() {
         guard let domain = Bundle.main.bundleIdentifier else { return }
         UserDefaults.standard.removePersistentDomain(forName: domain)
@@ -72,8 +67,6 @@ extension AppStorage {
         self.init(wrappedValue: key.defaultValue, key.name)
     }
 }
-
-// MARK: - Island and app preferences
 
 enum ScreenChoice: String, PrefValue, CaseIterable, Identifiable {
     case builtIn, main, all

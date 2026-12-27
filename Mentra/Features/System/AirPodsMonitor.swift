@@ -2,15 +2,11 @@ import CoreAudio
 import Foundation
 import IOBluetooth
 
-/// Shows the AirPods card when Bluetooth headphones become the sound output or connect.
-/// IOBluetooth asks the user for Bluetooth access, so it stays untouched until the first Bluetooth output appears.
 @MainActor
 final class AirPodsMonitor: NSObject {
     private let overlays: OverlayCenter
     private var connectNotification: IOBluetoothUserNotification?
-    /// IOBluetooth reports devices that were already connected when the notification is registered; those are skipped.
     private var connectNotificationsLiveAt = Date.distantFuture
-    /// When each device last got a card, so one connection reported by both sources shows once.
     private var lastShown: [String: Date] = [:]
 
     init(overlays: OverlayCenter) {
@@ -53,8 +49,6 @@ final class AirPodsMonitor: NSObject {
         Task { await present(address: address, name: name) }
     }
 
-    /// Levels often arrive a moment after the connection. Waits up to a second for them before showing the card,
-    /// then keeps reading for a few more seconds and fills them in while the card is still up.
     private func present(address: BluetoothAddress?, name: String) async {
         let start = ContinuousClock.now
         var event = headphones(address: address, name: name)
@@ -96,14 +90,12 @@ final class AirPodsMonitor: NSObject {
 }
 
 private extension IOBluetoothDevice {
-    /// Reads an undocumented integer property, or nil when this macOS lacks it.
     func integer(_ key: String) -> Int? {
         guard responds(to: NSSelectorFromString(key)) else { return nil }
         return (value(forKey: key) as? NSNumber)?.intValue
     }
 }
 
-/// The default sound output, as CoreAudio describes it.
 private struct AudioOutput {
     var name: String
     var uid: String

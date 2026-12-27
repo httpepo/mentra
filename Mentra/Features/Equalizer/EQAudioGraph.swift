@@ -1,15 +1,12 @@
 import CoreAudio
 import Foundation
 
-/// A graph the service asked for: what to tap and play through, and the renderer its IO proc runs.
 struct GraphRequest {
     let id: Int
     let spec: GraphSpec
     let renderer: EQRenderer
 }
 
-/// Builds and tears down the tap, the private aggregate device and its IO proc. Core Audio's calls can take tens
-/// of milliseconds, longer with Bluetooth, so they run in order on a serial queue instead of the main thread.
 final class EQAudioGraph {
     enum Outcome: Equatable {
         case running
@@ -17,11 +14,8 @@ final class EQAudioGraph {
     }
 
     private let queue = DispatchQueue(label: "app.mentra.equalizer.graph", qos: .userInitiated)
-    /// Touched only on `queue`.
     private var live: LiveGraph?
 
-    /// Runs `request`'s graph in place of the live one and reports how that went. A nil request tears the graph
-    /// down. Asking again for the request that is already live changes nothing.
     func converge(to request: GraphRequest?, report: @escaping @MainActor (Int, Outcome) -> Void = { _, _ in }) {
         queue.async { [self] in
             if let request, live?.request.id == request.id { return }
@@ -39,8 +33,6 @@ final class EQAudioGraph {
         }
     }
 
-    /// Shows the audio-capture prompt if macOS has not asked yet: creating any tap asks. The tap is destroyed
-    /// unread and never joins a device, so nothing is captured and nothing is muted.
     func requestPermission() {
         queue.async {
             let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
@@ -52,16 +44,12 @@ final class EQAudioGraph {
         }
     }
 
-    /// Drops the graph without destroying it. After coreaudiod restarts, its objects no longer exist.
     func forget() {
         queue.async { [self] in live = nil }
     }
 }
 
 extension EQAudioGraph {
-    /// A private aggregate device whose main device is `output`, with the tap `tapUID` as its input. The values
-    /// are numbers rather than booleans because the HAL reads them as CFNumbers. A nil tap leaves the tap list
-    /// out, which only a probe wants.
     static func composition(output: EQOutput, tapUID: String?) -> [String: Any] {
         var composition: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Mentra Equalizer",
@@ -80,7 +68,6 @@ extension EQAudioGraph {
         return composition
     }
 
-    /// An AudioHardwareIOProcStreamUsage: the IO proc, the stream count, then one on or off flag per stream.
     static func streamUsage(_ ioProc: AudioDeviceIOProcID, enabled: [Bool]) -> [UInt8] {
         let countOffset = MemoryLayout<AudioHardwareIOProcStreamUsage>.offset(of: \.mNumberStreams)!
         let flagsOffset = MemoryLayout<AudioHardwareIOProcStreamUsage>.offset(of: \.mStreamIsOn)!
@@ -101,7 +88,6 @@ private struct GraphError: Error {
     let message: String
 }
 
-/// A running tap, aggregate device and IO proc. `tearDown` undoes whatever `init` got through.
 private final class LiveGraph {
     let request: GraphRequest
     private var tap = AudioObjectID(kAudioObjectUnknown)
@@ -131,7 +117,6 @@ private final class LiveGraph {
         try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregate),
                   "create the aggregate device")
 
-        // The coefficients were designed for the output's rate, and the aggregate device runs at its main device's.
         let rate = HAL.double(aggregate, kAudioDevicePropertyNominalSampleRate) ?? 0
         guard rate == request.renderer.sampleRate else {
             throw GraphError(message: "The output runs at \(Int(rate)) Hz instead of \(Int(request.renderer.sampleRate)) Hz.")
@@ -160,7 +145,6 @@ private final class LiveGraph {
         started = true
     }
 
-    /// The renderer reads and writes 32-bit floats. Refuse any other stream format rather than play noise.
     private func requireFloatStreams(_ scope: AudioObjectPropertyScope, from first: Int) throws {
         for stream in HAL.objects(aggregate, kAudioDevicePropertyStreams, scope).dropFirst(first) {
             guard let format = HAL.format(stream, kAudioStreamPropertyVirtualFormat) else { continue }
@@ -171,8 +155,6 @@ private final class LiveGraph {
         }
     }
 
-    /// Stops the device, then destroys the IO proc, the aggregate device and the tap, in that order. Safe on a
-    /// partial graph and safe to repeat.
     func tearDown() {
         if started {
             AudioDeviceStop(aggregate, ioProc)
@@ -192,8 +174,6 @@ private final class LiveGraph {
         }
     }
 
-    /// Marks the output device's own input streams unused by the IO proc, so a headset's microphone need not
-    /// run. The IO proc then sees null buffers in their place, and the tap's buffers keep their positions.
     private func readTapOnly(_ ioProc: AudioDeviceIOProcID, deviceInputs: Int, totalInputs: Int) {
         let usage = EQAudioGraph.streamUsage(ioProc, enabled: (0..<totalInputs).map { $0 >= deviceInputs })
         var address = HAL.address(kAudioDevicePropertyIOProcStreamUsage, kAudioObjectPropertyScopeInput)

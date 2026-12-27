@@ -16,7 +16,6 @@ struct OutputDevice: Identifiable, Equatable {
     }
 }
 
-/// The output devices the system can play through, and which one it uses. AirPlay devices are left out.
 @MainActor
 @Observable
 final class AudioOutputs {

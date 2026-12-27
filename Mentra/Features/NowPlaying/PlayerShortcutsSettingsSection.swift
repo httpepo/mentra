@@ -1,11 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The player's keyboard shortcuts: whether they work at all, and the keys of each action.
 struct PlayerShortcutsSettingsSection: View {
     @AppStorage(Prefs.playerShortcutsEnabled) private var isEnabled: Bool
     @State private var recording: PlayerAction?
-    /// Says which action the latest recording took its shortcut from.
     @State private var notice: String?
 
     var body: some View {
@@ -36,7 +34,6 @@ struct PlayerShortcutsSettingsSection: View {
     }
 }
 
-/// One action's shortcut. A click records the next key pressed, Esc included. A second click stops recording.
 private struct ShortcutRow: View {
     let action: PlayerAction
     @Binding var recording: PlayerAction?
@@ -89,8 +86,6 @@ private struct ShortcutRow: View {
     }
 }
 
-/// Hands the next key pressed in this view's window to `onKey` before AppKit acts on it, and stops it there,
-/// so Command-W records a shortcut instead of closing Settings. Keys in other windows, such as the island's, pass.
 private struct NextKeyDown: NSViewRepresentable {
     let onKey: (NSEvent) -> Void
 
@@ -104,7 +99,6 @@ private struct NextKeyDown: NSViewRepresentable {
         var onKey: ((NSEvent) -> Void)?
         private var monitor: Any?
 
-        /// The recorder button in front of this view takes the clicks, so a second click stops recording.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The battery in the `hud` island: the battery in the left wing, the percentage and its status in the right.
 struct PowerOverlayView: View {
     let event: PowerEvent
     let metrics: NotchMetrics
@@ -25,7 +24,6 @@ struct PowerOverlayView: View {
     }
 }
 
-/// A battery filled to its exact level: green on power, red when low, white otherwise, with a bolt while charging.
 private struct BatteryGlyph: View {
     let battery: BatterySnapshot
 
@@ -59,7 +57,6 @@ private struct BatteryGlyph: View {
     }
 }
 
-/// Bluetooth headphones in the `medium` card: the model, its name, and a ring per battery.
 struct AirPodsOverlayView: View {
     let event: AirPodsEvent
     let metrics: NotchMetrics
@@ -140,7 +137,6 @@ private struct BatteryRing: View {
     }
 }
 
-/// Focus in the `hud` island: the mode's symbol in its tint on the left, its name or "Off" on the right.
 struct FocusOverlayView: View {
     let event: FocusEvent
     let metrics: NotchMetrics

@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// The five points face alignment works from, in image pixels with the origin at the top left.
-/// Left and right are as seen in the image, not the person's own left and right.
 struct FaceLandmarks: Equatable {
     var leftEye: CGPoint
     var rightEye: CGPoint
@@ -12,7 +10,6 @@ struct FaceLandmarks: Equatable {
 
     var points: [CGPoint] { [leftEye, rightEye, nose, leftMouth, rightMouth] }
 
-    /// Where SFace expects the five points in its 112×112 input: the ArcFace template, top-left origin.
     static let template = FaceLandmarks(
         leftEye: CGPoint(x: 38.2946, y: 51.6963),
         rightEye: CGPoint(x: 73.5318, y: 51.5014),
@@ -24,16 +21,12 @@ struct FaceLandmarks: Equatable {
 }
 
 extension FaceLandmarks {
-    /// Picks the five points out of a detector's regions, all in top-left image pixels: the pupils in
-    /// order across the image, the nose tip as the crest point lowest on the face, and the mouth corners
-    /// as the lip points farthest apart along the line between the eyes.
     init?(pupils: [CGPoint], noseCrest: [CGPoint], lips: [CGPoint]) {
         guard pupils.count == 2, lips.count >= 2 else { return nil }
         let (left, right) = pupils[0].x <= pupils[1].x ? (pupils[0], pupils[1]) : (pupils[1], pupils[0])
         let length = distance(left, right)
         guard length > 0 else { return nil }
         let across = CGPoint(x: (right.x - left.x) / length, y: (right.y - left.y) / length)
-        // A quarter turn clockwise from `across`. With the origin at the top left, that points down the face.
         let down = CGPoint(x: -across.y, y: across.x)
         let eyes = midpoint(left, right)
         guard let nose = noseCrest.max(by: { dot($0 - eyes, down) < dot($1 - eyes, down) }),
@@ -42,9 +35,6 @@ extension FaceLandmarks {
         self.init(leftEye: left, rightEye: right, nose: nose, leftMouth: leftMouth, rightMouth: rightMouth)
     }
 
-    /// A point's affine coordinates in the face's own frame, from the point between the eyes: `x` along
-    /// the line to the right eye, in eye distances, and `y` toward the point between the mouth corners, as
-    /// a fraction of the way there. Tilting a flat photo is close to an affine map, which leaves these unchanged.
     func faceCoordinates(_ point: CGPoint) -> CGPoint? {
         let eyes = midpoint(leftEye, rightEye)
         let across = rightEye - leftEye
@@ -60,9 +50,6 @@ extension FaceLandmarks {
         faceCoordinates(nose).map { FacePose(yaw: Double($0.x), pitch: Double($0.y)) }
     }
 
-    /// How open the eyes are: each eye outline's height over its width, averaged over both eyes, both
-    /// measured in `faceCoordinates`. A tilted photo squashes the eyes and the face alike, so tilting moves
-    /// this far less than a blink does. Measured in image pixels, tilting a photo back could fake a blink.
     func eyeOpenness(leftOutline: [CGPoint], rightOutline: [CGPoint]) -> Double? {
         func heightOverWidth(_ outline: [CGPoint]) -> Double? {
             let local = outline.compactMap(faceCoordinates)
@@ -77,9 +64,6 @@ extension FaceLandmarks {
     }
 }
 
-/// Head pose as the nose tip's `FaceLandmarks.faceCoordinates`: `yaw` sideways, `pitch` down the face.
-/// The nose stands out from the face, so turning the head moves it within that frame, and moving a flat
-/// photo barely does.
 struct FacePose: Codable, Equatable {
     var yaw: Double
     var pitch: Double
@@ -89,7 +73,6 @@ struct FacePose: Codable, Equatable {
     }
 }
 
-/// A rotation, a uniform scale and a translation: x′ = a·x − b·y + tx, y′ = b·x + a·y + ty.
 struct SimilarityTransform: Equatable {
     var a: Double
     var b: Double
@@ -112,8 +95,6 @@ struct SimilarityTransform: Equatable {
         return SimilarityTransform(a: ia, b: ib, tx: -(ia * tx - ib * ty), ty: -(ib * tx + ia * ty))
     }
 
-    /// The similarity that maps `source` onto `target` with the least squared error.
-    /// Nil when the counts differ or the source points all coincide.
     static func fitting(_ source: [CGPoint], onto target: [CGPoint]) -> SimilarityTransform? {
         guard source.count == target.count, source.count >= 2 else { return nil }
         let count = Double(source.count)
@@ -133,14 +114,11 @@ struct SimilarityTransform: Equatable {
                                    ty: Double(targetMean.y) - (b * mx + a * my))
     }
 
-    /// This mapping for Core Image, where the source image and the output crop both have their origin at
-    /// the bottom left. `self` maps top-left source pixels to top-left crop pixels.
     func coreImageTransform(sourceHeight: Double, cropHeight: Double) -> CGAffineTransform {
         CGAffineTransform(a: a, b: -b, c: b, d: a, tx: tx - b * sourceHeight, ty: cropHeight - ty - a * sourceHeight)
     }
 }
 
-/// Vision and Core Image put an image's origin at its bottom left. The face template puts it at the top left.
 enum ImageCoordinates {
     static func topLeft(fromBottomLeft point: CGPoint, imageHeight: CGFloat) -> CGPoint {
         CGPoint(x: point.x, y: imageHeight - point.y)

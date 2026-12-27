@@ -6,7 +6,6 @@ extension Prefs {
     static let unlockSound = PrefKey("system.unlockSound", false)
 }
 
-/// Plays a built-in sound when the screen locks or unlocks, for each one the user turned on.
 @MainActor
 final class LockSounds {
     private static let cues: [(notification: String, enabled: PrefKey<Bool>, sound: NSSound.Name)] = [
@@ -29,7 +28,6 @@ final class LockSounds {
     }
 }
 
-/// The lock and unlock sound switches, for the Overlays settings pane.
 struct SystemSettingsSection: View {
     @AppStorage(Prefs.lockSound) private var lockSound: Bool
     @AppStorage(Prefs.unlockSound) private var unlockSound: Bool

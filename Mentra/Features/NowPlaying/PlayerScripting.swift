@@ -1,7 +1,5 @@
 import AppKit
 
-/// An app Mentra can drive through AppleScript, for what MediaRemote does not offer. The user picks one of them as
-/// the default music app.
 enum ScriptablePlayer: String, PrefValue, CaseIterable, Identifiable {
     case music = "com.apple.Music"
     case spotify = "com.spotify.client"
@@ -18,7 +16,6 @@ enum ScriptablePlayer: String, PrefValue, CaseIterable, Identifiable {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue) != nil
     }
 
-    /// Spotify only turns repeat on and off, which Mentra reads as off and all.
     var repeatModes: [RepeatMode] {
         switch self {
         case .music: [.off, .all, .one]
@@ -30,7 +27,6 @@ enum ScriptablePlayer: String, PrefValue, CaseIterable, Identifiable {
 enum RepeatMode: String, Decodable, CaseIterable {
     case off, all, one
 
-    /// The mode's name for `player`, whose repeat may be only on or off.
     func title(in player: ScriptablePlayer?) -> String {
         switch self {
         case .off: "Off"
@@ -48,7 +44,6 @@ enum RepeatMode: String, Decodable, CaseIterable {
 struct PlayerModes: Equatable {
     var shuffle: Bool?
     var repeatMode: RepeatMode?
-    /// Nil for Spotify, whose AppleScript has no favorites.
     var favorited: Bool?
 
     func offers(_ command: ModeCommand) -> Bool {
@@ -81,9 +76,6 @@ enum ModeCommand: Equatable {
     case favorite(Bool)
 }
 
-/// Reads and changes shuffle, repeat and favorite in Music and Spotify, and sends them transport commands by name.
-/// Scripts run one at a time off the main thread, since the first one waits for the user to allow automation,
-/// and only while the app runs, since addressing it would launch it.
 enum PlayerScripting {
     private static let queue = DispatchQueue(label: "app.mentra.nowplaying.applescript")
 
@@ -113,7 +105,6 @@ enum PlayerScripting {
         }
     }
 
-    /// Spotify has no repeat one, so `.one` turns its repeat on, as `.all` does.
     static func perform(_ command: ModeCommand, on player: ScriptablePlayer) async {
         switch (player, command) {
         case (.music, .shuffle(let isOn)): await run(player, "set shuffle enabled to \(isOn)")

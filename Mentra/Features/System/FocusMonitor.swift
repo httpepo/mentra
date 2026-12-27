@@ -1,21 +1,16 @@
 import AppKit
 
-/// Follows Focus through donotdisturbd's log: `log stream` for changes, `log show` for the status at launch.
-/// Both run as an ordinary user without a prompt; the Focus database itself needs Full Disk Access.
 @MainActor
 final class FocusMonitor {
     private let overlays: OverlayCenter
     private var modes = FocusModes()
-    /// Nil until the stream or the log history says what it is.
     private var status: FocusStatus?
-    /// Counts statuses the stream delivered, so an older answer from the history never replaces a newer one.
     private var streamedStatuses = 0
     private var stream: Process?
     private var streamTask: Task<Void, Never>?
     private var terminationObserver: NSObjectProtocol?
 
     private static let configurationPath = NSHomeDirectory() + "/Library/DoNotDisturb/DB/ModeConfigurations.json"
-    /// How far back to look for the status at launch, shortest first.
     private static let historyWindows = ["10m", "1d", "7d"]
 
     init(overlays: OverlayCenter) {
@@ -40,7 +35,6 @@ final class FocusMonitor {
         stream?.terminate()
     }
 
-    /// Keeps one `log stream` running, restarting it with backoff whenever it exits.
     private func runStream() async {
         var delay = Duration.seconds(1)
         while !Task.isCancelled {
@@ -64,7 +58,6 @@ final class FocusMonitor {
         apply(new)
     }
 
-    /// Reads the status the stream has not reported yet: at launch, and after a restart that may have missed a change.
     private func catchUp() async {
         let streamedBefore = streamedStatuses
         for window in Self.historyWindows {
@@ -85,8 +78,6 @@ final class FocusMonitor {
     }
 }
 
-/// The latest Focus status in donotdisturbd's log over the last `window` (a `log show --last` value such as "10m"),
-/// with every mode description seen there, oldest first.
 private func focusHistory(window: String) async -> (status: FocusStatus?, modes: [FocusMode]) {
     var status: FocusStatus?
     var modes: [FocusMode] = []
@@ -100,7 +91,6 @@ private func focusHistory(window: String) async -> (status: FocusStatus?, modes:
     return (status, modes)
 }
 
-/// Starts /usr/bin/log with `arguments` and returns it with its output, line by line, until it exits.
 private func launchLog(_ arguments: [String]) throws -> (Process, AsyncMapSequence<AsyncStream<Data>, String>) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -112,10 +102,6 @@ private func launchLog(_ arguments: [String]) throws -> (Process, AsyncMapSequen
     return (process, output.fileHandleForReading.lines().map { String(decoding: $0, as: UTF8.self) })
 }
 
-/// Runs `/usr/bin/log` with the script's arguments and ends it within two seconds of Mentra exiting, however
-/// Mentra exits. Quitting terminates this wrapper, and its trap stops `log` at once. A force quit or a crash
-/// skips that, and a quiet `log stream` would only notice at its next write, which can be days away, so a
-/// watcher polls Mentra's pid and stops `log` when Mentra is gone.
 private let logWatchdog = """
 /usr/bin/log "$@" &
 child=$!

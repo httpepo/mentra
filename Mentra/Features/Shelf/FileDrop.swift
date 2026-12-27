@@ -18,7 +18,6 @@ enum DropZone: String, CaseIterable, Identifiable {
         }
     }
 
-    /// SF Symbols has no AirDrop symbol, so AirDrop shows radio waves.
     var symbolName: String {
         switch self {
         case .shelf: "tray.and.arrow.down.fill"

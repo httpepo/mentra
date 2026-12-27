@@ -1,6 +1,5 @@
 import Foundation
 
-/// What the enrollment sheet asks the user to do next.
 enum EnrollmentGuidance: Equatable {
     case findFace
     case moveCloser
@@ -10,18 +9,13 @@ enum EnrollmentGuidance: Equatable {
     case done
 }
 
-/// Picks enrollment samples from camera frames: one looking straight at the camera first, then frames
-/// whose pose differs from every sample so far, so the template covers the head moving in a small circle.
 struct EnrollmentCollector {
     static let target = 15
     static let straightYaw = 0.08
     static let poseSpacing = 0.04
-    /// A frame counts after this long even without a new pose, so enrollment always finishes.
     static let fallbackInterval: TimeInterval = 1.5
-    /// Eyes count as open at this fraction of the widest they have been. The first frames only set that width.
     static let openEyesFraction = 0.7
     static let warmUpFrames = 3
-    /// A frame less similar than this to the first sample shows someone else, or a bad detection.
     static let sameFaceSimilarity: Float = 0.3
 
     private(set) var samples: [FaceTemplate.Sample] = []

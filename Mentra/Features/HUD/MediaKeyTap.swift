@@ -1,16 +1,9 @@
 import AppKit
 
-/// Intercepts the media keys with a session event tap that runs on a thread of its own.
-/// Every mouse click also reaches the tap as a system-defined event, so a tap serviced by a busy main
-/// thread would stall clicks across the whole system. The thread does nothing else, and nothing on it
-/// may call AppKit, which expects the main thread. Releasing the tap stops it.
 final class MediaKeyTap {
     private let port: CFMachPort
     private let runLoop: CFRunLoop
 
-    /// Starts the tap, or returns nil when macOS refuses it, as it does without Accessibility access.
-    /// `handle` runs on the tap's thread for every media key press, repeat and release. It must return
-    /// quickly: true swallows the event, so macOS neither acts on it nor shows its own HUD.
     init?(handle: @escaping @Sendable (MediaKeyEvent) -> Bool) {
         let context = TapContext(handle: handle)
         guard let port = CGEvent.tapCreate(
@@ -20,7 +13,6 @@ final class MediaKeyTap {
         ) else { return nil }
         context.port = port
 
-        // The thread's closure keeps the context alive for as long as callbacks can arrive.
         let started = DispatchSemaphore(value: 0)
         let thread = Thread {
             context.runLoop = CFRunLoopGetCurrent()
@@ -43,9 +35,6 @@ final class MediaKeyTap {
 }
 
 extension MediaKeyEvent {
-    /// Decodes a media key from a tapped event by reading its fields, not through NSEvent. On the tap's
-    /// thread, NSEvent runs a Caps Lock release through input-source code that stops the app when it is
-    /// off the main thread.
     init?(cgEvent: CGEvent) {
         guard cgEvent.type.rawValue == systemDefined else { return nil }
         self.init(subtype: Int(cgEvent.getIntegerValueField(subtypeField)),
@@ -53,17 +42,11 @@ extension MediaKeyEvent {
     }
 }
 
-/// NX_SYSDEFINED, the event type of media keys. `CGEventType` has no case for it.
 private let systemDefined = UInt32(NSEvent.EventType.systemDefined.rawValue)
 
-/// Where a system-defined event keeps the subtype and data1 that NSEvent reports. Apple documents
-/// neither field. If a later macOS moves them, no event decodes as a media key, and macOS handles the
-/// keys itself again.
 private let subtypeField = CGEventField(rawValue: 83)!
 private let data1Field = CGEventField(rawValue: 149)!
 
-/// What the C callback needs, shared with the tap's thread. `port` is set before the thread starts and
-/// `runLoop` before the thread signals that it has started. Both are only read after that.
 private final class TapContext: @unchecked Sendable {
     let handle: @Sendable (MediaKeyEvent) -> Bool
     var port: CFMachPort?

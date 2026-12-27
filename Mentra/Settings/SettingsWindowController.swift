@@ -2,15 +2,12 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Which settings pane is showing. Held outside the view so callers can open a specific pane.
 @MainActor
 @Observable
 final class SettingsNavigation {
     var pane: SettingsPane? = .general
 }
 
-/// Mentra's settings window. A plain window rather than a SwiftUI `Settings` scene, so the island's
-/// context menu, the menu bar and a relaunch can all open it.
 @MainActor
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
@@ -18,7 +15,6 @@ final class SettingsWindowController {
     private let navigation = SettingsNavigation()
     private var window: NSWindow?
 
-    /// Shows the window, switching to `pane` when given.
     func show(pane: SettingsPane? = nil) {
         guard let hub else { return }
         hub.updates.check()

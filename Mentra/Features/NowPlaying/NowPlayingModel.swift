@@ -1,26 +1,17 @@
 import AppKit
 
-/// One song as the playing app reports it. The position is computed from `elapsed`, `reference` and `rate`,
-/// never stored per tick.
 struct Track: Equatable {
     var title: String
     var artist: String
     var album: String
-    /// Nil when the app does not know it, as for a live stream.
     var duration: TimeInterval?
-    /// The playback position at `reference`.
     var elapsed: TimeInterval
     var reference: Date
-    /// 1 at normal speed.
     var rate: Double
-    /// The app that reported the song.
     var bundleID: String?
     var artwork: Artwork?
-    /// The song's item in the app's queue, which queue commands name. Nil for apps without a queue.
     var itemID: QueueItemID?
-    /// Nil for AAC, and for apps that report no format.
     var quality: AudioQuality?
-    /// Nil when the app reports no transition into the next song.
     var transition: SongTransition?
     var isInTransition: Bool
     var publishedModes: PlayerModes
@@ -29,20 +20,14 @@ struct Track: Equatable {
         SongKey(title: title, artist: artist, album: album, duration: Int((duration ?? 0).rounded()))
     }
 
-    /// The moment the song hands over to the next one, in seconds into it: the start of its transition into the next
-    /// song, else its end. Nil when the app reports neither.
     var handoverTime: TimeInterval? {
         transition?.start ?? duration
     }
 
-    /// True while the app mixes this song into the next one so that both are heard. Dead-air removal is a
-    /// transition too, but no mix is heard.
     var isMixing: Bool {
         isInTransition && transition?.isAudibleMix == true
     }
 
-    /// How far the mix into the next song has come at `position`: 0 at the transition's start and 1 at its end,
-    /// eased in and out so what follows it starts and settles gently. Nil while the song is not mixing.
     func mixProgress(at position: TimeInterval) -> Double? {
         guard isMixing, let transition else { return nil }
         let length = transition.end - transition.start
@@ -50,7 +35,6 @@ struct Track: Equatable {
         return progress * progress * (3 - 2 * progress)
     }
 
-    /// The position at `date` while the song plays.
     func position(at date: Date) -> TimeInterval {
         clamped(elapsed + date.timeIntervalSince(reference) * rate)
     }
@@ -60,12 +44,10 @@ struct Track: Equatable {
     }
 }
 
-/// Identifies a song across reports, for caching its lyrics and noticing when the song changes.
 struct SongKey: Hashable {
     var title: String
     var artist: String
     var album: String
-    /// Whole seconds, 0 when unknown.
     var duration: Int
 }
 
@@ -84,13 +66,9 @@ struct Artwork: Equatable {
     static func == (lhs: Artwork, rhs: Artwork) -> Bool { lhs.data == rhs.data }
 }
 
-/// Apple Music's lossless and spatial formats. Nil (no badge) for AAC and for every other app.
 enum AudioQuality: Equatable {
-    /// ALAC up to 48 kHz.
     case lossless(bitDepth: Int, sampleRate: Double)
-    /// ALAC above 48 kHz.
     case hiResLossless(bitDepth: Int, sampleRate: Double)
-    /// An E-AC-3 or AC-4 stream, or spatial audio with more than two channels.
     case dolbyAtmos
 
     var title: String {
@@ -101,7 +79,6 @@ enum AudioQuality: Equatable {
         }
     }
 
-    /// The bit depth and sample rate of a lossless song, such as "24-bit/96 kHz", as far as the app reports them.
     var detail: String? {
         switch self {
         case .lossless(let bitDepth, let sampleRate), .hiResLossless(let bitDepth, let sampleRate):
@@ -113,10 +90,6 @@ enum AudioQuality: Equatable {
         }
     }
 
-    /// Reads the format the app reports for the song as it plays. `codec` is the FourCC's text, such as "alac" or
-    /// "qaac". Apple's protected streams put a letter before the base format, as in "qaac" for AAC (measured), so
-    /// the codec is matched by its last letters. `spatialized` counts only together with `multiChannel`, so stereo
-    /// that is merely rendered spatially gets no badge.
     init?(codec: String, sampleRate: Double, bitDepth: Int, spatialized: Bool, multiChannel: Bool) {
         let format = codec.lowercased().filter { $0.isLetter || $0.isNumber }
         if format.hasSuffix("lac") {
@@ -130,26 +103,18 @@ enum AudioQuality: Equatable {
     }
 }
 
-/// When the playing app moves from this song to the next one, in seconds into this song: a mix both are heard in,
-/// or a trim of the silence between them.
 struct SongTransition: Equatable {
     var start: TimeInterval
     var end: TimeInterval
-    /// Raw MediaRemote style. 3 is "Dead-Air Removal" (measured): silence trimmed, no audible mix.
     var style: Int
 
     var isAudibleMix: Bool { style != 3 }
 }
 
-/// The music state the island shows.
 enum Playback: Equatable {
     case stopped
-    /// `since` is when playback last started.
     case playing(Track, since: Date)
-    /// Paused recently enough to keep the compact island open. `since` is when it paused.
     case paused(Track, since: Date)
-    /// Paused for longer than the Collapse on Pause delay, or already paused when Mentra first saw it.
-    /// The expanded island still shows it; the compact island does not.
     case dormant(Track)
 
     var track: Track? {
@@ -180,7 +145,6 @@ enum Playback: Equatable {
         }
     }
 
-    /// The state after the bridge reports `report` at `now`. Applying the same report twice changes nothing.
     func applying(_ report: Report, at now: Date) -> Playback {
         switch (self, report) {
         case (_, .nothing):
@@ -198,23 +162,19 @@ enum Playback: Equatable {
         }
     }
 
-    /// The state at `now` when a pause keeps the compact island for `linger` seconds (nil: until playback changes).
     func expired(at now: Date, linger: TimeInterval?) -> Playback {
         guard case .paused(let track, let since) = self, let linger, now >= since + linger else { return self }
         return .dormant(track)
     }
 
-    /// When `expired(at:linger:)` will next change the state, if ever.
     func expiry(linger: TimeInterval?) -> Date? {
         guard case .paused(_, let since) = self, let linger else { return nil }
         return since + linger
     }
 }
 
-/// What one line from MentraBridge says.
 enum Report: Equatable {
     case nothing
-    /// `upNext` is nil when the app accepts no queue commands.
     case track(Track, isPlaying: Bool, upNext: UpNext?)
 
     var track: Track? {
@@ -225,13 +185,11 @@ enum Report: Equatable {
         if case .track(_, _, let upNext) = self { upNext } else { nil }
     }
 
-    /// Every decoded artwork in the report, the song's and its queue's, for the next line to reuse.
     var artworks: [Artwork] {
         guard case .track(let track, _, let upNext) = self else { return [] }
         return ([track.artwork] + (upNext?.items.map(\.artwork) ?? [])).compactMap { $0 }
     }
 
-    /// The same report with the song moved to `position` at `now`, to show a seek before the app confirms it.
     func seeking(to position: TimeInterval, at now: Date) -> Report {
         guard case .track(var track, let isPlaying, let upNext) = self else { return self }
         track.elapsed = position
@@ -239,7 +197,6 @@ enum Report: Equatable {
         return .track(track, isPlaying: isPlaying, upNext: upNext)
     }
 
-    /// The same report with `command` applied to the queue, to show it before the app confirms it.
     func applying(_ command: QueueCommand) -> Report {
         guard case .track(let track, let isPlaying, let upNext?) = self else { return self }
         return .track(track, isPlaying: isPlaying, upNext: upNext.applying(command))
@@ -247,10 +204,6 @@ enum Report: Equatable {
 }
 
 extension Report {
-    /// Parses one JSON line from MentraBridge (MentraBridge/MentraBridge.m lists its fields).
-    /// `now` and `uptime` are this process's wall clock and system uptime, read together, which turn the line's
-    /// uptime stamp into a date. An artwork in `previousArtworks` is reused when the line carries the same bytes,
-    /// so the song's artwork and its queue's are not decoded again on every line.
     init(bridgeLine: Data, now: Date, uptime: TimeInterval, previousArtworks: [Artwork]) throws {
         let line = try JSONDecoder().decode(BridgeLine.self, from: bridgeLine)
         guard let title = line.title, !title.isEmpty else {

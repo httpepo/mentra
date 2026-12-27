@@ -18,8 +18,6 @@ struct BrightnessOverlayView: View {
     }
 }
 
-/// A symbol in the left wing, and a bar with the level in percent in the right wing.
-/// Holding a key updates the same overlay, so the symbol, bar and number animate in place.
 private struct LevelOverlay: View {
     let symbolName: String
     let level: Double
@@ -51,7 +49,6 @@ private struct LevelOverlay: View {
     }
 }
 
-/// HUD options at the top of the Overlays settings pane.
 struct HUDSettingsSection: View {
     @AppStorage(Prefs.replaceSystemHUD) private var replaceSystemHUD: Bool
     @State private var isTrusted = AXIsProcessTrusted()

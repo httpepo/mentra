@@ -1,12 +1,10 @@
 import Foundation
 
-/// Whether a Focus mode is on, as donotdisturbd reports it.
 enum FocusStatus: Equatable {
     case off
     case on(modeIdentifier: String)
 }
 
-/// The system colors Focus modes are tinted with, under the names donotdisturbd uses.
 enum FocusTint: String {
     case red = "systemRedColor"
     case orange = "systemOrangeColor"
@@ -27,7 +25,6 @@ enum FocusTint: String {
     }
 }
 
-/// How the island draws one Focus mode.
 struct FocusMode: Equatable {
     var identifier: String
     var name: String
@@ -36,8 +33,6 @@ struct FocusMode: Equatable {
 }
 
 extension FocusMode {
-    /// Apple's built-in modes. Do Not Disturb, Sleep and Reduce Interruptions match this Mac's log;
-    /// the rest follow the same naming. The log's own descriptions replace these at run time.
     static let builtIn: [String: FocusMode] = Dictionary(uniqueKeysWithValues: [
         FocusMode(identifier: "com.apple.donotdisturb.mode.default", name: "Do Not Disturb", symbolName: "moon.fill", tint: .indigo),
         FocusMode(identifier: "com.apple.sleep.sleep-mode", name: "Sleep", symbolName: "bed.double.fill", tint: .mint),
@@ -51,7 +46,6 @@ extension FocusMode {
         FocusMode(identifier: "com.apple.focus.reduce-interruptions", name: "Reduce Interruptions", symbolName: "moon.fill", tint: .indigo),
     ].map { ($0.identifier, $0) })
 
-    /// A mode nothing describes, named from its identifier: "com.apple.focus.study-time" becomes "Study Time".
     init(unknownIdentifier identifier: String) {
         let last = identifier.split(separator: ".").last.map(String.init) ?? identifier
         let words = last.split { $0 == "-" || $0 == "_" }.filter { $0.lowercased() != "mode" }
@@ -63,11 +57,9 @@ extension FocusMode {
     }
 }
 
-/// Every mode the app can name: the built-in table, overlaid by what the user's own setup says.
 struct FocusModes {
     private var known = FocusMode.builtIn
 
-    /// Later descriptions of the same mode replace earlier ones.
     mutating func learn(_ modes: [FocusMode]) {
         for mode in modes { known[mode.identifier] = mode }
     }
@@ -88,7 +80,6 @@ struct FocusEvent: OverlayPayload {
     static let sample = FocusEvent(mode: FocusModes().mode(for: "com.apple.donotdisturb.mode.default"), isOn: true)
 }
 
-/// The overlay a Focus change deserves, or nil. Without a `previous` status (at launch) nothing shows.
 func focusOverlay(previous: FocusStatus?, current: FocusStatus, modes: FocusModes) -> FocusEvent? {
     guard let previous, previous != current else { return nil }
     switch (previous, current) {
@@ -98,9 +89,6 @@ func focusOverlay(previous: FocusStatus?, current: FocusStatus, modes: FocusMode
     }
 }
 
-/// Reads the Focus status from a donotdisturbd log line such as
-/// `Delivering active mode update: pid=1113, activeModeIdentifier=com.apple.sleep.sleep-mode, connection=…`.
-/// `(null)` means Focus turned off. Lines that are not active mode updates return nil.
 func focusStatus(inLogLine line: String) -> FocusStatus? {
     guard line.range(of: "active mode update", options: .caseInsensitive) != nil,
           let key = line.range(of: "activeModeIdentifier") else { return nil }
@@ -111,13 +99,9 @@ func focusStatus(inLogLine line: String) -> FocusStatus? {
     return value == "(null)" ? .off : .on(modeIdentifier: String(value))
 }
 
-/// Reads every mode description in a donotdisturbd log line, such as
-/// `<DNDMode: 0x…; name: Sleep; modeIdentifier: com.apple.sleep.sleep-mode; symbolImageName: bed.double.fill; tintColorName: systemMintColor; …>`.
-/// The log cuts long lines short, so a description counts only when all four fields arrived whole.
 func focusModes(inLogLine line: String) -> [FocusMode] {
     line.components(separatedBy: "<DNDMode:").dropFirst().compactMap { description in
         var fields: [String: String] = [:]
-        // A field is whole when a ';' follows it, so the last piece is dropped.
         for field in description.prefix(while: { $0 != ">" }).split(separator: ";", omittingEmptySubsequences: false).dropLast() {
             guard let colon = field.firstIndex(of: ":") else { continue }
             fields[field[..<colon].trimmingCharacters(in: .whitespaces)] =
@@ -130,8 +114,6 @@ func focusModes(inLogLine line: String) -> [FocusMode] {
     }
 }
 
-/// Reads the user's modes from ~/Library/DoNotDisturb/DB/ModeConfigurations.json,
-/// which is readable only with Full Disk Access. Returns no modes for anything it does not recognize.
 func focusModes(inConfiguration data: Data) -> [FocusMode] {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let records = root["data"] as? [[String: Any]] else { return [] }

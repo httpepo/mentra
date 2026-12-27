@@ -16,8 +16,6 @@ enum IslandPage: String, CaseIterable, Identifiable {
     }
 }
 
-/// One island window's state. What it shows is derived, never stored twice:
-/// the user's intent (hovering, expanded, page, a file drag over the island) plus the shared hub decide `presentation`.
 @MainActor
 @Observable
 final class IslandModel {
@@ -28,7 +26,6 @@ final class IslandModel {
         case expanded(IslandPage)
         case dropping(DropZone)
 
-        /// Content with the same identity updates in place; a new identity cross-fades.
         var contentID: String {
             switch self {
             case .idle: "idle"
@@ -46,8 +43,6 @@ final class IslandModel {
     private(set) var isExpanded = false
     private(set) var dropZone: DropZone?
     var page: IslandPage = .nowPlaying { didSet { pageBeforeEvent = nil } }
-    /// True while the Now Playing page shows the playing app's queue in place of the song's name and progress.
-    /// Every opening of the island starts on the song.
     var isShowingQueue = false
     var calendarPage = CalendarPageState()
 
@@ -78,7 +73,6 @@ final class IslandModel {
         }
     }
 
-    /// Extends above the screen edge so the very top row of pixels counts.
     func interactiveRect(on screenFrame: CGRect) -> CGRect {
         let body = metrics.size(for: islandSize)
         var rect = CGRect(x: screenFrame.midX - body.width / 2, y: screenFrame.maxY - body.height,
@@ -95,8 +89,6 @@ final class IslandModel {
         if hub.shelf.hasItems { pages.append(.shelf) }
         return pages
     }
-
-    // MARK: Intent
 
     func hoverChanged(_ hovering: Bool) {
         guard hovering != isHovering else { return }
@@ -162,7 +154,6 @@ final class IslandModel {
         if !isHovering, Prefs.get(Prefs.expandOnHover) { collapseUnlessHovering(after: .milliseconds(1500)) }
     }
 
-    /// Moves `step` pages along (positive = next), wrapping around.
     func flip(by step: Int) {
         let pages = pages
         guard pages.count > 1, let index = pages.firstIndex(of: page) ?? pages.firstIndex(of: .nowPlaying) else { return }

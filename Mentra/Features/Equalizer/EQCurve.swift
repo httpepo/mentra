@@ -1,6 +1,5 @@
 import Foundation
 
-/// The equalizer's six bands, low to high. A band's shape and frequency are fixed; the user sets its gain.
 enum EQBand: Int, CaseIterable, Identifiable {
     case sub, bass, lowMid, mid, presence, air
 
@@ -14,7 +13,6 @@ enum EQBand: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// The center of a peak, or the frequency where a shelf reaches half its gain, in hertz.
     var frequency: Double {
         switch self {
         case .sub: 60
@@ -42,7 +40,6 @@ enum BandShape {
     case lowShelf, peak, highShelf
 }
 
-/// One gain in decibels per band, each within `EQGains.range`.
 struct EQGains: Equatable {
     static let range: ClosedRange<Double> = -12...12
     static let flat = EQGains(sub: 0, bass: 0, lowMid: 0, mid: 0, presence: 0, air: 0)
@@ -53,7 +50,6 @@ struct EQGains: Equatable {
         values = [sub, bass, lowMid, mid, presence, air].map(Self.clamped)
     }
 
-    /// Nil unless `values` holds one finite gain per band. Gains outside the range are clamped.
     init?(_ values: [Double]) {
         guard values.count == EQBand.allCases.count, values.allSatisfy(\.isFinite) else { return nil }
         self.values = values.map(Self.clamped)
@@ -64,7 +60,6 @@ struct EQGains: Equatable {
         set { values[band.rawValue] = Self.clamped(newValue) }
     }
 
-    /// The gains in band order.
     var decibels: [Double] { values }
 
     private static func clamped(_ gain: Double) -> Double {
@@ -94,15 +89,12 @@ enum EQPreset: String, CaseIterable, Identifiable {
         case .bassBoost: EQGains(sub: 6, bass: 4, lowMid: 1, mid: 0, presence: 0, air: 0)
         case .vocal: EQGains(sub: -3, bass: -2, lowMid: 0, mid: 2, presence: 4, air: 1)
         case .treble: EQGains(sub: 0, bass: 0, lowMid: 0, mid: 1, presence: 3, air: 6)
-        // Ears lose the lows and highs first at low volume, so lift both ends.
         case .loudness: EQGains(sub: 6, bass: 3, lowMid: 0, mid: -1, presence: 1, air: 4)
-        // Less boom through the walls, clearer dialogue at low volume.
         case .lateNight: EQGains(sub: -6, bass: -3, lowMid: 0, mid: 2, presence: 3, air: -1)
         }
     }
 }
 
-/// A preset follows the preset's definition. Moving any band makes the curve custom.
 enum EQCurve: Equatable {
     case preset(EQPreset)
     case custom(EQGains)
@@ -125,13 +117,11 @@ enum EQCurve: Equatable {
     }
 }
 
-/// Whose curve the settings pane edits.
 enum CurveOwner: Hashable {
     case defaultCurve
     case app(bundleID: String)
 }
 
-/// The default curve, and the curves the user gave individual apps. An app without its own curve uses the default.
 struct EQProfiles: Equatable {
     var defaultCurve: EQCurve = .preset(.flat)
     var appCurves: [String: EQCurve] = [:]
@@ -159,7 +149,6 @@ struct EQProfiles: Equatable {
         }
     }
 
-    /// The default curve goes back to Flat; an app goes back to using the default.
     mutating func reset(_ owner: CurveOwner) {
         switch owner {
         case .defaultCurve: defaultCurve = .preset(.flat)
@@ -167,8 +156,6 @@ struct EQProfiles: Equatable {
         }
     }
 }
-
-// MARK: - JSON
 
 extension EQCurve: Codable {
     private enum CodingKeys: String, CodingKey {
@@ -201,8 +188,6 @@ extension EQCurve: Codable {
 }
 
 extension EQProfiles {
-    /// The profiles stored as `json`. A curve this version cannot read is skipped rather than failing the whole
-    /// document, so one bad entry never costs the user every other curve.
     init(json: String) {
         guard let stored = try? JSONDecoder().decode(StoredProfiles.self, from: Data(json.utf8)) else { return }
         defaultCurve = stored.defaultCurve?.curve ?? .preset(.flat)
@@ -229,7 +214,6 @@ private struct StoredProfiles: Codable {
     }
 }
 
-/// A curve that decodes to nil instead of throwing.
 private struct StoredCurve: Codable {
     var curve: EQCurve?
 

@@ -2,8 +2,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// The color that tints the island for a song, picked from its artwork and bright enough to read on black.
-/// Grey artwork gives white.
 struct SongColor: Equatable {
     var red: Double
     var green: Double
@@ -11,19 +9,14 @@ struct SongColor: Equatable {
 
     static let white = SongColor(red: 1, green: 1, blue: 1)
 
-    /// Side of the square the artwork is shrunk to before its pixels are read.
     static let sampleSide = 24
-    /// Least share of pixels that must be colorful for the artwork to count as colored.
     static let minimumColorfulShare = 0.05
-    /// Least relative luminance of the result, so it stays readable on black.
     static let minimumLuminance = 0.5
 
-    /// Rec. 709 luminance of the sRGB components, without linearizing them first.
     var luminance: Double { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
 }
 
 extension SongColor {
-    /// Decodes `artwork` (any format ImageIO reads) at a small size and picks its color.
     init(artwork: Data) {
         guard let source = CGImageSourceCreateWithData(artwork as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -51,8 +44,6 @@ extension SongColor {
         self = drawn ? Self(rgbaPixels: pixels) : .white
     }
 
-    /// Picks the color from premultiplied RGBA pixels: the average of the reasonably saturated and bright ones,
-    /// weighted toward the most vivid, then scaled to full brightness and lightened until it reads on black.
     init(rgbaPixels pixels: [UInt8]) {
         var sum = (red: 0.0, green: 0.0, blue: 0.0)
         var weight = 0.0

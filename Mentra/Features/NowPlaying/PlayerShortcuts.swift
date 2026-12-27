@@ -1,7 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// What a key does while the open island shows the player.
 enum PlayerAction: String, CaseIterable, Identifiable {
     case playPause, nextTrack, previousTrack, volumeUp, volumeDown, close
     var id: Self { self }
@@ -28,16 +27,12 @@ enum PlayerAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A held volume key keeps stepping the volume. A held Space or arrow acts once.
     var repeatsWhenHeld: Bool { self == .volumeUp || self == .volumeDown }
 
-    /// The action the user's shortcuts give `event`, if any.
     static func bound(to event: NSEvent) -> PlayerAction? {
         allCases.first { Prefs.get(Prefs.playerShortcut($0)).matches(event) }
     }
 
-    /// Gives this action `shortcut`. Two actions never share a shortcut, so an action that had it loses it,
-    /// and is returned for Settings to name.
     func bind(_ shortcut: KeyShortcut) -> PlayerAction? {
         let previous = shortcut == .unbound ? nil
             : Self.allCases.first { $0 != self && Prefs.get(Prefs.playerShortcut($0)) == shortcut }
@@ -60,13 +55,8 @@ enum PlayerAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// A key and the modifiers held with it. `unbound` leaves an action without a shortcut. It is stored as "none",
-/// because a missing value means the action's default.
 struct KeyShortcut: Hashable {
-    /// The virtual key code (`kVK_` in Carbon's Events.h), or nil when unbound.
     private let keyCode: UInt16?
-    /// Control, Option, Shift and Command only. Caps Lock, and the flags macOS adds to arrow and function keys,
-    /// never count.
     private let modifiers: NSEvent.ModifierFlags
 
     static let unbound = KeyShortcut(keyCode: nil, modifiers: [])
@@ -75,7 +65,6 @@ struct KeyShortcut: Hashable {
         self.init(keyCode: UInt16(key), modifiers: modifiers)
     }
 
-    /// The shortcut a key press makes, for recording it.
     init(_ event: NSEvent) {
         self.init(keyCode: event.keyCode, modifiers: event.modifierFlags)
     }
@@ -85,13 +74,11 @@ struct KeyShortcut: Hashable {
         self.modifiers = keyCode == nil ? [] : modifiers.intersection(Self.modifierMask)
     }
 
-    /// Whether `event` presses this key with exactly these modifiers.
     func matches(_ event: NSEvent) -> Bool {
         guard let keyCode, event.type == .keyDown else { return false }
         return event.keyCode == keyCode && event.modifierFlags.intersection(Self.modifierMask) == modifiers
     }
 
-    /// The shortcut as macOS writes it, such as "⌘→", "⌥⇧K", "Space" or "Esc", or "None" when unbound.
     var displayName: String {
         guard let keyCode else { return "None" }
         let symbols = Self.modifierNames.filter { modifiers.contains($0.flag) }.map(\.symbol).joined()
@@ -100,12 +87,10 @@ struct KeyShortcut: Hashable {
 
     private static let modifierMask: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
 
-    /// Each modifier with its symbol and its stored name, in the order macOS writes them.
     private static let modifierNames: [(flag: NSEvent.ModifierFlags, symbol: String, name: String)] = [
         (.control, "⌃", "control"), (.option, "⌥", "option"), (.shift, "⇧", "shift"), (.command, "⌘", "command"),
     ]
 
-    /// Keys that type no character, or one that reads badly on its own, such as a space.
     private static let keyNames: [Int: String] = {
         var names = [
             kVK_Space: "Space", kVK_Escape: "Esc", kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌤", kVK_Tab: "⇥",
@@ -119,8 +104,6 @@ struct KeyShortcut: Hashable {
         return names
     }()
 
-    /// The character the key types on the current keyboard layout, capitalized, such as "K". A shortcut is a
-    /// physical key, so a Dvorak user sees the letter that key types for them.
     private static func character(typedBy keyCode: UInt16) -> String? {
         guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
               let layoutData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
@@ -143,7 +126,6 @@ struct KeyShortcut: Hashable {
 }
 
 extension KeyShortcut: RawRepresentable, PrefValue {
-    /// The modifiers' names and the key code, joined with "+", such as "command+124" or "option+shift+40".
     var rawValue: String {
         guard let keyCode else { return "none" }
         let names = Self.modifierNames.filter { modifiers.contains($0.flag) }.map(\.name)

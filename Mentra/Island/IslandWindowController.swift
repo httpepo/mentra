@@ -3,18 +3,11 @@ import Carbon.HIToolbox
 import Observation
 import SwiftUI
 
-/// Places one island window on one screen and decides, from the pointer position, whether the island
-/// is hovered and whether the window should take mouse events at all. Outside the island's current
-/// shape the window ignores the mouse, so clicks reach the menu bar and apps underneath.
-/// While the open island shows the player, it also takes keyboard focus for the player's shortcuts.
 @MainActor
 final class IslandWindowController {
     let displayID: CGDirectDisplayID
     let model: IslandModel
     private let panel = IslandPanel()
-    /// Holds keyboard focus while the player shortcuts apply: a second panel, 1 pt and clear, that ignores the mouse.
-    /// The island panel cannot give focus back without leaving the screen. Ordering the sink out hands focus back
-    /// to the app in front, which stayed the active app throughout.
     private let keySink = IslandPanel()
     private var screenFrame: CGRect = .zero
     private var monitors: [Any] = []
@@ -37,7 +30,6 @@ final class IslandWindowController {
         followKeyFocus()
     }
 
-    /// Re-reads geometry and window preferences. Safe to call any time.
     func place(on screen: NSScreen) {
         let metrics = NotchMetrics(screen: screen,
                                    widthAdjust: Prefs.get(Prefs.notchWidthAdjust),
@@ -63,8 +55,6 @@ final class IslandWindowController {
         keySink.orderOut(nil)
         panel.orderOut(nil)
     }
-
-    // MARK: Pointer
 
     private func startTracking() {
         add(NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in
@@ -101,14 +91,11 @@ final class IslandWindowController {
                                             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.updateFullscreen()
-                // The Space switch animates for about half a second; look again once it settles.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.updateFullscreen() }
             }
         })
     }
 
-    /// A drag that began on the island, such as a song carried through the queue, holds the island as it is until
-    /// the button comes up, however far past its edge the pointer goes. The button coming up updates the hover again.
     private func isDraggingFromIsland(_ event: NSEvent) -> Bool {
         event.type == .leftMouseDragged && event.window === panel
     }
@@ -155,7 +142,6 @@ final class IslandWindowController {
         model.collapse()
     }
 
-    /// A sideways swipe changes page on the open island, and skips tracks on the compact music island.
     private func scrolled(_ event: NSEvent) {
         guard event.window === panel, let step = swipe.feed(event) else { return }
         switch model.presentation {
@@ -168,15 +154,10 @@ final class IslandWindowController {
         }
     }
 
-    // MARK: Keyboard
-
-    /// The player shortcuts apply while the open island shows the player, unless the user turned them off.
     private var takesKeys: Bool {
         model.presentation == .expanded(.nowPlaying) && Prefs.get(Prefs.playerShortcutsEnabled)
     }
 
-    /// Follows what the island shows, arming itself again after every change. Turning the shortcuts on or off
-    /// reaches `updateKeyFocus` through `place(on:)`.
     private func followKeyFocus() {
         withObservationTracking {
             _ = (model.presentation, model.isTakingText)
@@ -186,8 +167,6 @@ final class IslandWindowController {
         updateKeyFocus()
     }
 
-    /// Orders the sink in and makes it key when the shortcuts start to apply, and orders it out when they stop.
-    /// Neither step activates Mentra. A click that gives another window focus in between keeps it.
     private func updateKeyFocus() {
         panel.acceptsKey = model.isTakingText
         if model.isTakingText {
@@ -200,8 +179,6 @@ final class IslandWindowController {
         }
     }
 
-    /// Every key pressed while the sink or the island is key belongs to the island and goes no further, so a key
-    /// equivalent such as Command-Q never reaches Mentra's menu. Returns whether the island consumed `event`.
     private func keyPressed(_ event: NSEvent) -> Bool {
         guard event.window === keySink || event.window === panel else { return false }
         if model.isTakingText { return typed(event) }
@@ -229,8 +206,6 @@ final class IslandWindowController {
         return ["a", "c", "v", "x", "z", leftArrow, rightArrow, delete]
     }()
 
-    // MARK: Full screen
-
     private func updateFullscreen() {
         defer { if isPointerOverPanel { followMoves() } }
         let hide = Prefs.get(Prefs.hideInFullscreen) && FullscreenDetector.isShowingFullscreenSpace(displayID: displayID)
@@ -249,14 +224,12 @@ final class IslandWindowController {
 
 #if DEBUG
 extension IslandWindowController {
-    /// Debug builds only: whether the sink is the key window, as AppKit reports it.
     var hasKeyFocus: Bool { keySink.isKeyWindow }
     var window: NSWindow { panel }
     var isTextFieldFocused: Bool { panel.isKeyWindow && panel.firstResponder is NSTextView }
 }
 #endif
 
-/// Turns a two-finger horizontal swipe into one page step: -1 (swipe right) or +1 (swipe left).
 struct SwipeTracker {
     private var travel: CGFloat = 0
     private var fired = false
@@ -268,7 +241,6 @@ struct SwipeTracker {
             fired = false
         }
         guard event.phase == .changed, !fired else { return nil }
-        // Follow the fingers, whatever the natural scrolling setting is.
         let fingerDX = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
         travel += fingerDX
         guard abs(travel) > 48, abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY) else { return nil }
@@ -277,9 +249,6 @@ struct SwipeTracker {
     }
 }
 
-/// Answers whether a display is showing a full-screen Space (an app or a video in full screen).
-/// A maximized window is not full screen, yet on a notched display it has exactly the frame a full-screen
-/// window has, so window bounds cannot tell them apart. The window server's Space type can.
 enum FullscreenDetector {
     private typealias ConnectionFunction = @convention(c) () -> Int32
     private typealias CopySpacesFunction = @convention(c) (Int32) -> Unmanaged<CFArray>?
@@ -295,7 +264,6 @@ enum FullscreenDetector {
         guard let connection, let copySpaces,
               let displays = copySpaces(connection())?.takeRetainedValue() as? [[String: Any]] else { return false }
         let uuid = CGDisplayCreateUUIDFromDisplayID(displayID).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String }
-        // With "Displays have separate Spaces" off there is one entry, identified as "Main".
         let display = displays.first { $0["Display Identifier"] as? String == uuid } ?? (displays.count == 1 ? displays.first : nil)
         let currentSpace = display?["Current Space"] as? [String: Any]
         return currentSpace?["type"] as? Int == fullscreenSpaceType

@@ -2,33 +2,6 @@
 import AppKit
 import SwiftUI
 
-/// Debug builds only: lets scripts drive the island and snapshot it without screen-recording access.
-/// Post the distributed notification "app.mentra.debug" with a command string as its object
-/// (Tools/mentra-debug.sh does this):
-///
-///     snapshot /path/out.png     render the first island as it is now
-///     post volume|brightness|power|airPods|focus
-///     expand | collapse | hover on|off | page nowPlaying|weather|agent|shelf | dismiss
-///     state /path/log.txt         append the first island's state and the music player's
-///     queue play|remove N | queue move N M   act on the Nth song in Up Next (1-based) as a click would;
-///                                 move puts it at position M
-///     key playPause|nextTrack|previousTrack|volumeUp|volumeDown|close   run a player shortcut's action on the
-///                                 first island, as its key would
-///     queueview on|off            show or hide the queue on the first island's Now Playing page, as its queue
-///                                 button does; send it after expand, because opening the island hides the queue
-///     upnext                      post the Up Next preview of the first song in Up Next now, as its timer does
-///                                 10 s before the shown song hands over to it
-///     transition on|off           make the shown song report an audible transition from 5 s before its position
-///                                 to 5 s after it, or no transition, until the song changes
-///     quality lossless|hires|atmos|none   make the shown song report that audio quality until the song changes
-///     agent working|needsYou|done|end   drive a sample Claude Code session
-///     drag shelf|airDrop|end      move a file drag over a drop zone of the first island, or end it
-///     drop shelf|airDrop PATH[|PATH…]   drop files on a drop zone of the first island
-///     shelf clear                 empty the shelf
-///     lockcard on|off             show the lock-screen card as an ordinary window, where it would sit
-///     artwork                     run the Apple Music access check, as opening Music settings does
-///     lookup DIR|title|artist|album|seconds   look one song up for motion artwork; Apple's answers go in DIR
-///     fetch FILE|/v1/...          fetch an Apple Music API path through Mentra's route into FILE
 @MainActor
 final class DebugCommands {
     private let hub: Hub
@@ -143,7 +116,6 @@ final class DebugCommands {
             guard let action = PlayerAction(rawValue: argument) else {
                 return NSLog("Mentra debug: key needs one of \(PlayerAction.allCases.map(\.rawValue).joined(separator: "|"))")
             }
-            // Play, pause and skip go to whatever app holds Now Playing, so a scripted key never reaches the user's.
             let reachesPlayer: Set<PlayerAction> = [.playPause, .nextTrack, .previousTrack]
             guard !reachesPlayer.contains(action) || hub.nowPlaying.playback.track?.bundleID == "NowPlayingProbe" else {
                 return NSLog("Mentra debug: key \(action.rawValue) acts only while NowPlayingProbe holds Now Playing")
@@ -212,7 +184,6 @@ final class DebugCommands {
         }
     }
 
-    /// The music player's fields of the `state` line.
     private var musicState: String {
         let nowPlaying = hub.nowPlaying
         let track = nowPlaying.playback.track
@@ -242,9 +213,6 @@ final class DebugCommands {
         }
     }
 
-    /// `play N`, `remove N` or `move N M`, with N and M positions in Up Next counted from 1. Acts only on the queue
-    /// that NowPlayingProbe publishes (items named "probe-…"): when the probe stops, the island shows the user's own
-    /// player again, and a scripted command must never change the user's Up Next.
     private func queueCommand(_ argument: String) {
         let fields = argument.split(separator: " ").map(String.init)
         let items = hub.nowPlaying.upNext?.items ?? []
@@ -271,7 +239,6 @@ final class DebugCommands {
         NSLog("Mentra debug: queue needs play|remove N or move N M, with positions among \(items.count) songs in Up Next")
     }
 
-    /// One sample Claude Code session: `working`, `needsYou`, `done` or `end`.
     private static func agentEvents(_ step: String) -> [AgentEvent] {
         func event(_ kind: AgentEvent.Kind) -> AgentEvent {
             AgentEvent(sessionID: "debug-session", time: .now, cwd: NSHomeDirectory() + "/Developer/Mentra",

@@ -1,6 +1,5 @@
 import Foundation
 
-/// The Claude Code hook events Mentra listens to, named as in hook payloads and settings.json.
 enum ClaudeHookEvent: String, CaseIterable {
     case userPromptSubmit = "UserPromptSubmit"
     case preToolUse = "PreToolUse"
@@ -12,7 +11,6 @@ enum ClaudeHookEvent: String, CaseIterable {
     case sessionStart = "SessionStart"
     case sessionEnd = "SessionEnd"
 
-    /// The matcher Mentra registers the event with: every tool for tool events, none (every occurrence) otherwise.
     var matcher: String? {
         switch self {
         case .preToolUse, .postToolUse: "*"
@@ -21,26 +19,19 @@ enum ClaudeHookEvent: String, CaseIterable {
     }
 }
 
-/// The hand-off from Claude Code to Mentra. For each event Claude Code runs the hook script, which drops the
-/// payload into `events` and posts a Darwin notification; Mentra then drains the folder, oldest first.
-/// The script delivers only while `mentra.pid` names a running process, so nothing piles up while Mentra is closed.
 struct AgentInbox {
-    /// The folder that holds the script, the events folder and the pid file.
     let directory: URL
 
     static let notificationName = "app.mentra.agent"
     static let scriptName = "mentra-agent-hook.sh"
-    /// How long a temp file may sit before the drain treats it as left behind by a killed script.
     static let abandonedTempFileAge: TimeInterval = 60
 
     var scriptURL: URL { directory.appendingPathComponent(Self.scriptName) }
     var eventsURL: URL { directory.appendingPathComponent("events", isDirectory: true) }
     var pidURL: URL { directory.appendingPathComponent("mentra.pid") }
 
-    /// The command Claude Code runs: the script's path, quoted for `sh -c`.
     var hookCommand: String { Self.shellQuoted(scriptURL.path) }
 
-    /// Each event lands as `<nanoseconds>-<script pid>_<tty>_<bundle id>.json`, so names sort oldest first.
     var scriptText: String {
         """
         #!/bin/zsh -f
@@ -64,7 +55,6 @@ struct AgentInbox {
         """
     }
 
-    /// Writes the script, executable, unless it is already in place with the same text. Returns whether it wrote.
     @discardableResult
     func installScript() throws -> Bool {
         let text = Data(scriptText.utf8)
@@ -75,7 +65,6 @@ struct AgentInbox {
         return true
     }
 
-    /// Points the script at `pid`: creates the events folder and records the pid, unless both are already there.
     func open(pid: Int32) throws {
         try FileManager.default.createDirectory(at: eventsURL, withIntermediateDirectories: true)
         let record = Data("\(pid)\n".utf8)
@@ -84,14 +73,11 @@ struct AgentInbox {
         }
     }
 
-    /// Stops delivery and throws away events nobody will read.
     func close() {
         try? FileManager.default.removeItem(at: pidURL)
         try? FileManager.default.removeItem(at: eventsURL)
     }
 
-    /// Reads and deletes every event file, oldest first. Files older than `horizon` are deleted unread, since no
-    /// session they describe can still be listed. Files that do not parse are deleted too.
     func drain(now: Date, horizon: TimeInterval = AgentSession.workingTimeout) -> [AgentEvent] {
         let files = FileManager.default
         guard let names = try? files.contentsOfDirectory(atPath: eventsURL.path) else { return [] }
@@ -99,7 +85,6 @@ struct AgentInbox {
         for name in names.sorted() {
             let url = eventsURL.appendingPathComponent(name)
             if name.hasPrefix(".") {
-                // A temp file the script is still filling, or one a killed script left behind.
                 let modified = (try? files.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
                 if let modified, now.timeIntervalSince(modified) > Self.abandonedTempFileAge {
                     try? files.removeItem(at: url)
@@ -117,13 +102,11 @@ struct AgentInbox {
         return events
     }
 
-    /// Quotes `text` as one single-quoted shell word, whatever it contains.
     static func shellQuoted(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 
-/// What the hook script encodes in an event file's name: when the hook fired, and in which terminal.
 struct AgentEventStamp: Equatable {
     var time: Date
     var terminal: AgentTerminal
@@ -143,10 +126,8 @@ struct AgentEventStamp: Equatable {
 }
 
 extension AgentEvent {
-    /// The longest notification message a session keeps.
     static let messageLimit = 120
 
-    /// Parses one hook payload. Nil for events Mentra does not listen to, and for payloads without a session.
     init?(payload: Data, stamp: AgentEventStamp) {
         guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],
               let event = (json["hook_event_name"] as? String).flatMap(ClaudeHookEvent.init(rawValue:)),
@@ -186,7 +167,6 @@ extension AgentEvent {
         self.init(sessionID: sessionID, time: stamp.time, cwd: json["cwd"] as? String, terminal: stamp.terminal, kind: kind)
     }
 
-    /// Sorts a notification by its type. Claude Code versions that predate `notification_type` are judged by the message.
     static func notificationKind(type: String?, message: String) -> NotificationKind {
         switch type {
         case "permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input":
@@ -203,7 +183,6 @@ extension AgentEvent {
     }
 }
 
-/// Replaces files in one step, so a reader sees the old contents or the new, never a partial write.
 enum AgentFile {
     static func replace(_ url: URL, with data: Data, permissions: Int) throws {
         let temp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")

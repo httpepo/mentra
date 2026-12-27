@@ -10,8 +10,6 @@ extension Prefs {
     static let faceUnlockScanOnWake = PrefKey("faceUnlock.scanOnWake", false)
 }
 
-/// Face Unlock's preferences, clamped to what the settings offer, so a value written with `defaults`
-/// cannot loosen a safeguard.
 struct FaceUnlockSettings {
     static let thresholdRange = 0.40...0.75
     static let windowChoices = [15, 60, 240]

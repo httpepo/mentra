@@ -5,20 +5,17 @@ struct Coordinate: Codable, Hashable {
     var longitude: Double
 }
 
-/// A named place a forecast is for.
 struct Place: Codable, Hashable {
     var name: String
     var region: String?
     var country: String?
     var coordinate: Coordinate
 
-    /// What tells two places with the same name apart, such as "Ohio, United States".
     var detail: String {
         [region, country].compactMap { $0 }.filter { !$0.isEmpty && $0 != name }.joined(separator: ", ")
     }
 }
 
-/// A temperature in degrees Celsius, the unit Mentra asks Open-Meteo for.
 struct Temperature: Codable, Hashable, Comparable {
     var celsius: Double
 
@@ -31,11 +28,9 @@ struct Temperature: Codable, Hashable, Comparable {
         }
     }
 
-    /// "21°". The unit is chosen once in settings rather than repeated on every number.
     func text(in unit: TemperatureUnit) -> String { "\(degrees(in: unit))°" }
 }
 
-/// A wind speed in kilometres per hour, the unit Mentra asks Open-Meteo for.
 struct WindSpeed: Codable, Hashable {
     var kilometersPerHour: Double
 
@@ -46,7 +41,6 @@ enum TemperatureUnit: Equatable {
     case celsius, fahrenheit
 }
 
-/// The Units setting. Automatic follows the temperature unit set for the Mac's region.
 enum UnitsPreference: String, CaseIterable, Identifiable {
     case automatic, celsius, fahrenheit
     var id: Self { self }
@@ -59,7 +53,6 @@ enum UnitsPreference: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Wind follows an explicit choice, km/h with °C and mph with °F. Automatic uses the region's wind unit.
     func windUnit(for locale: Locale) -> UnitSpeed {
         switch self {
         case .automatic: UnitSpeed(forLocale: locale, usage: .wind)
@@ -69,7 +62,6 @@ enum UnitsPreference: String, CaseIterable, Identifiable {
     }
 }
 
-/// A WMO weather interpretation code, one case per code Open-Meteo documents.
 enum WeatherCondition: Int, CaseIterable, Codable {
     case clear = 0, mainlyClear = 1, partlyCloudy = 2, overcast = 3
     case fog = 45, rimeFog = 48
@@ -81,7 +73,6 @@ enum WeatherCondition: Int, CaseIterable, Codable {
     case lightShowers = 80, showers = 81, violentShowers = 82
     case lightSnowShowers = 85, heavySnowShowers = 86
     case thunderstorm = 95, thunderstormWithHail = 96, heavyThunderstorm = 97, thunderstormWithHeavyHail = 99
-    /// A code Open-Meteo added after this table was written. The forecast still shows, without a sky description.
     case unknown = -1
 
     init(code: Int) {
@@ -92,7 +83,6 @@ enum WeatherCondition: Int, CaseIterable, Codable {
 
     func symbolName(isDay: Bool) -> String { isDay ? appearance.day : appearance.night }
 
-    /// The one table from code to words and SF Symbols, for day and for night.
     private var appearance: (name: String, day: String, night: String) {
         switch self {
         case .clear: ("Clear", "sun.max.fill", "moon.stars.fill")
@@ -146,18 +136,15 @@ struct HourlyForecast: Codable, Equatable {
 }
 
 struct DailyForecast: Codable, Equatable {
-    /// Midnight at the start of the day, in the forecast's time zone.
     var date: Date
     var condition: WeatherCondition
     var low: Temperature
     var high: Temperature
 }
 
-/// One forecast for one place, as fetched at one moment. The page draws only from this.
 struct WeatherSnapshot: Codable, Equatable {
     var place: Place
     var fetchedAt: Date
-    /// The place's time zone, for its hour and day labels.
     var timeZone: TimeZone
     var current: CurrentWeather
     var hours: [HourlyForecast]
@@ -169,12 +156,10 @@ struct WeatherSnapshot: Codable, Equatable {
         return calendar
     }
 
-    /// The forecast hours starting with the one under way at `now`.
     func hours(from now: Date, limit: Int) -> ArraySlice<HourlyForecast> {
         hours.drop(while: { $0.time.addingTimeInterval(3600) <= now }).prefix(limit)
     }
 
-    /// The forecast days starting with today, in the place's time zone.
     func days(from now: Date) -> ArraySlice<DailyForecast> {
         let today = calendar.startOfDay(for: now)
         return days.drop(while: { $0.date < today })
@@ -185,7 +170,6 @@ struct WeatherSnapshot: Codable, Equatable {
     }
 }
 
-/// Everything the weather page can be showing. Each case carries the weather it can still draw.
 enum WeatherState: Equatable {
     case idle
     case loading(previous: WeatherSnapshot?)
@@ -202,9 +186,7 @@ enum WeatherState: Equatable {
 }
 
 enum WeatherFailure: Error, Equatable {
-    /// No city is chosen and neither the Mac nor the IP location service gave a location.
     case locationUnavailable
-    /// The network or a service failed. The reason is the system's or the service's own words.
     case requestFailed(reason: String)
 }
 
@@ -212,13 +194,9 @@ enum LocationPermission: Equatable {
     case notDetermined, denied, granted
 }
 
-/// Where the forecast's coordinates come from. Exactly one source applies at a time.
 enum LocationSource: Equatable {
-    /// The city chosen in settings.
     case manual(Place)
-    /// The Mac's own location, through CoreLocation.
     case device
-    /// A city estimated from the IP address.
     case approximate
 
     init(manualPlace: Place?, usePreciseLocation: Bool, permission: LocationPermission) {
