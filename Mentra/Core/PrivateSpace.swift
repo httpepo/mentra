@@ -18,6 +18,8 @@ enum PrivateSpace {
     private typealias ShowSpaces = @convention(c) (Int32, CFArray) -> Void
     private typealias AddWindows = @convention(c) (Int32, UInt64, CFArray, Int32) -> Void
     private typealias CopySpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias CopyDisplays = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private typealias SpaceGetAbsoluteLevel = @convention(c) (Int32, UInt64) -> Int32
 
     private static let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
     private static let mainConnection = function("SLSMainConnectionID", as: MainConnection.self)
@@ -26,6 +28,8 @@ enum PrivateSpace {
     private static let showSpaces = function("SLSShowSpaces", as: ShowSpaces.self)
     private static let addWindows = function("SLSSpaceAddWindowsAndRemoveFromSpaces", as: AddWindows.self)
     private static let copySpacesForWindows = function("SLSCopySpacesForWindows", as: CopySpacesForWindows.self)
+    private static let copyDisplays = function("SLSCopyManagedDisplaySpaces", as: CopyDisplays.self)
+    private static let getAbsoluteLevel = function("SLSSpaceGetAbsoluteLevel", as: SpaceGetAbsoluteLevel.self)
 
     private static let removeFromOtherSpaces: Int32 = 7
     private static let anySpaceMask: Int32 = 0xFFFF
@@ -46,6 +50,19 @@ enum PrivateSpace {
         addWindows(connection, space, windows, Self.removeFromOtherSpaces)
         let spaces = copySpacesForWindows(connection, Self.anySpaceMask, windows)?.takeRetainedValue() as? [NSNumber] ?? []
         return spaces.contains { $0.uint64Value == space }
+    }
+
+    func lift(by levels: Int32) {
+        guard let connection = Self.mainConnection?(), let space = Self.created[self] else { return }
+        _ = Self.setAbsoluteLevel?(connection, space, absoluteLevel + levels)
+    }
+
+    static var isAnyDesktopLifted: Bool {
+        guard let connection = mainConnection?(), let getAbsoluteLevel,
+              let displays = copyDisplays?(connection)?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return displays.flatMap { $0["Spaces"] as? [[String: Any]] ?? [] }
+            .compactMap { $0["id64"] as? NSNumber }
+            .contains { getAbsoluteLevel(connection, $0.uint64Value) > 0 }
     }
 
     private func ensureSpace(connection: Int32) -> UInt64? {
