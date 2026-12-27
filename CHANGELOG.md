@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-27
+
 ### Fixed
 
 - The island stays at the notch while you move between desktops and apps in full screen, with a three-finger swipe or with Control and an arrow key. Before, it vanished when the move began and slid back in with the next screen.
@@ -112,7 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/httpepo/mentra/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/httpepo/mentra/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/httpepo/mentra/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/httpepo/mentra/compare/v1.4.1...v1.5.0
