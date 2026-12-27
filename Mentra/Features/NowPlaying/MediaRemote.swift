@@ -17,12 +17,27 @@ enum MediaRemote {
         case playItemInPlaybackQueue = 131
     }
 
+    private enum ModeCommandCode: UInt32 {
+        case changeRepeatMode = 25
+        case changeShuffleMode = 26
+    }
+
+    private enum ShuffleModeCode: Int {
+        case off = 1, albums, songs
+    }
+
+    private enum RepeatModeCode: Int {
+        case off = 1, one, all
+    }
+
     /// An option of a command, named by the string constant MediaRemote exports for it.
     enum Option: String {
         /// The queue item to play, remove or move.
         case contentItemID = "kMRMediaRemoteOptionContentItemID"
         /// The queue item that a moved item goes after.
         case insertAfterContentItemID = "kMRMediaRemoteOptionInsertAfterContentItemID"
+        case repeatMode = "kMRMediaRemoteOptionRepeatMode"
+        case shuffleMode = "kMRMediaRemoteOptionShuffleMode"
 
         /// The constant's value, or nil when this macOS does not export it.
         fileprivate var key: String? {
@@ -44,8 +59,8 @@ enum MediaRemote {
     }
 
     /// Returns false when this macOS lacks the function or a key of `options`, so nothing was sent.
-    private static func send(_ code: UInt32, options: [Option: String] = [:]) -> Bool {
-        var dictionary: [String: String] = [:]
+    private static func send(_ code: UInt32, options: [Option: Any] = [:]) -> Bool {
+        var dictionary: [String: Any] = [:]
         for (option, value) in options {
             guard let key = option.key else { return false }
             dictionary[key] = value
@@ -68,6 +83,23 @@ enum MediaRemote {
             guard let anchor = after ?? current else { return false }
             return send(QueueCommandCode.reorderPlaybackQueue.rawValue,
                         options: [.contentItemID: item.raw, .insertAfterContentItemID: anchor.raw])
+        }
+    }
+
+    static func send(_ command: ModeCommand) -> Bool {
+        switch command {
+        case .shuffle(let isOn):
+            let mode: ShuffleModeCode = isOn ? .songs : .off
+            return send(ModeCommandCode.changeShuffleMode.rawValue, options: [.shuffleMode: mode.rawValue])
+        case .repeatMode(let repeatMode):
+            let mode: RepeatModeCode = switch repeatMode {
+            case .off: .off
+            case .one: .one
+            case .all: .all
+            }
+            return send(ModeCommandCode.changeRepeatMode.rawValue, options: [.repeatMode: mode.rawValue])
+        case .favorite:
+            return false
         }
     }
 

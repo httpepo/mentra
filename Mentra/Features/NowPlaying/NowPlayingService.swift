@@ -9,8 +9,8 @@ final class NowPlayingService {
     private(set) var playback: Playback = .stopped
     /// Lyrics per song, once looked up. Kept for the session.
     private(set) var lyrics: [SongKey: LyricsLookup] = [:]
-    /// Shuffle, repeat and favorite of the playing app, read while the expanded island shows it.
-    private(set) var modes: PlayerModes?
+    /// Shuffle, repeat and favorite of the playing app.
+    private(set) var modes = PlayerModes()
     /// The songs after the one shown, as the bridge reports them. Nil when the shown song's app shares no queue.
     private(set) var upNext: UpNext?
     let outputs = AudioOutputs()
@@ -21,6 +21,9 @@ final class NowPlayingService {
     /// The bridge's latest report, before the Source preference filters it.
     @ObservationIgnored private var latest: Report = .nothing
     @ObservationIgnored private var settings = MusicSettings.current
+    @ObservationIgnored private var scripted: (player: ScriptablePlayer, modes: PlayerModes)?
+    @ObservationIgnored private var requestedModes: PlayerModes?
+    @ObservationIgnored private var confirmation: Task<Void, Never>?
     @ObservationIgnored private var bridge: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
     /// Posts the Up Next preview when its time comes.
@@ -44,6 +47,10 @@ final class NowPlayingService {
     /// The playing app when Mentra can script it.
     var scriptablePlayer: ScriptablePlayer? {
         playback.track?.bundleID.flatMap(ScriptablePlayer.init(rawValue:))
+    }
+
+    var repeatModes: [RepeatMode] {
+        scriptablePlayer?.repeatModes ?? RepeatMode.allCases
     }
 
     /// The bundle ID of the app that plays the shown song, or of the default music app when no song shows or its app
@@ -100,34 +107,43 @@ final class NowPlayingService {
         update()
     }
 
-    func performLeftButton(_ button: LeftButton) {
-        changeModes { player in
-            switch button {
-            case .heart: await PlayerScripting.toggleFavorite(of: player)
-            case .shuffle: await PlayerScripting.toggleShuffle(of: player)
-            case .repeatMode: await PlayerScripting.cycleRepeat(of: player)
-            case .hidden: return
-            }
+    func toggleShuffle() { perform(.shuffle(modes.shuffle != true)) }
+    func toggleFavorite() { perform(.favorite(modes.favorited != true)) }
+    func cycleRepeat() { perform(.repeatMode((modes.repeatMode ?? .off).next(among: repeatModes))) }
+
+    func perform(_ command: ModeCommand) {
+        guard modes.offers(command) else { return }
+        let appPicksKindOfShuffle = command == .shuffle(true) && scriptedModes != nil
+        let isSent = !appPicksKindOfShuffle && publishedModes.offers(command) && MediaRemote.send(command)
+        let player = isSent ? nil : scriptablePlayer
+        requestedModes = modes.applying(command)
+        update()
+        confirmation?.cancel()
+        confirmation = Task {
+            if let player { await PlayerScripting.perform(command, on: player) }
+            try? await Task.sleep(for: Self.timeToConfirm)
+            guard !Task.isCancelled else { return }
+            requestedModes = nil
+            update()
+            if scriptedModes != nil { await refreshModes() }
         }
     }
-
-    func setShuffle(_ isOn: Bool) { changeModes { await PlayerScripting.setShuffle(isOn, of: $0) } }
-    func setRepeat(_ mode: RepeatMode) { changeModes { await PlayerScripting.setRepeat(mode, of: $0) } }
-    func setFavorite(_ isOn: Bool) { changeModes { await PlayerScripting.setFavorite(isOn, of: $0) } }
 
     func refreshModes() async {
-        guard Prefs.get(Prefs.musicLeftButton) != .hidden, let player = scriptablePlayer else { return }
-        let modes = await PlayerScripting.modes(of: player)
-        if modes != self.modes { self.modes = modes }
+        guard Prefs.get(Prefs.musicLeftButtons) != .hidden, let player = scriptablePlayer else { return }
+        scripted = await PlayerScripting.modes(of: player).map { (player, $0) }
+        update()
     }
 
-    /// Runs `change` on the playing app when Mentra can script it, then reads the app's modes again.
-    private func changeModes(_ change: @escaping (ScriptablePlayer) async -> Void) {
-        guard let player = scriptablePlayer else { return }
-        Task {
-            await change(player)
-            await refreshModes()
-        }
+    private static let timeToConfirm = Duration.seconds(3)
+
+    private var publishedModes: PlayerModes {
+        guard scriptablePlayer != .spotify, playerOutsideNowPlaying == nil else { return PlayerModes() }
+        return playback.track?.publishedModes ?? PlayerModes()
+    }
+
+    private var scriptedModes: PlayerModes? {
+        scripted?.player == scriptablePlayer ? scripted?.modes : nil
     }
 
     /// Commands go to the Now Playing app. Under the Spotify or Music source another app can hold Now Playing
@@ -182,6 +198,10 @@ final class NowPlayingService {
         if next != playback { playback = next }
         let queue = shownQueue
         if queue != upNext { upNext = queue }
+        if songChanged { requestedModes = nil }
+        let modes = requestedModes ?? publishedModes.filled(from: scriptedModes ?? PlayerModes())
+        if modes != self.modes { self.modes = modes }
+        if scriptedModes != nil { scripted?.modes = modes }
         scheduleExpiry()
         planUpNextPreview(songChanged: songChanged)
         if songChanged {

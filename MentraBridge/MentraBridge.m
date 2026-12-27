@@ -36,9 +36,11 @@ typedef void (*MRGetPIDFunction)(dispatch_queue_t, void (^)(int));
 typedef void (*MRGetClientFunction)(dispatch_queue_t, void (^)(id));
 typedef CFStringRef (*MRClientStringFunction)(id);
 typedef void (*MRRegisterFunction)(dispatch_queue_t);
+typedef void (*MRSetWantsNotificationsFunction)(Boolean);
 typedef void (*MRGetSupportedCommandsFunction)(dispatch_queue_t, void (^)(CFArrayRef));
 typedef uint32_t (*MRCommandInfoGetCommandFunction)(id);
 typedef Boolean (*MRCommandInfoGetEnabledFunction)(id);
+typedef CFDictionaryRef (*MRCommandInfoCopyOptionsFunction)(id);
 typedef CFTypeRef (*MRCreateQueueRequestFunction)(long, long);
 typedef void (*MRQueueRequestSetFlagFunction)(id, Boolean);
 typedef void (*MRRequestQueueFunction)(id, id, id, dispatch_queue_t, void (^)(id, id));
@@ -49,6 +51,11 @@ typedef CFDataRef (*MRItemGetArtworkFunction)(id);
 
 /// The most songs after the current one that a line lists.
 static const long upNextLimit = 12;
+
+static const uint32_t changeRepeatModeCommand = 25;
+static const uint32_t changeShuffleModeCommand = 26;
+enum { repeatOff = 1, repeatOne, repeatAll };
+enum { shuffleOff = 1, shuffleAlbums, shuffleSongs };
 
 /// A MediaRemote symbol, or NULL when this macOS lacks it.
 static void *optionalMediaRemoteSymbol(const char *name) {
@@ -130,6 +137,7 @@ static void writeLine(NSString *line) {
 static MRGetSupportedCommandsFunction getSupportedCommands;
 static MRCommandInfoGetCommandFunction commandOfInfo;
 static MRCommandInfoGetEnabledFunction isInfoEnabled;
+static MRCommandInfoCopyOptionsFunction copyInfoOptions;
 static MRCreateQueueRequestFunction createQueueRequest;
 static MRQueueRequestSetFlagFunction setRequestIncludesInfo;
 static MRQueueRequestSetFlagFunction setRequestIncludesMetadata;
@@ -149,6 +157,7 @@ static BOOL canReadQueue(void) {
         getSupportedCommands = (MRGetSupportedCommandsFunction)optionalMediaRemoteSymbol("MRMediaRemoteGetSupportedCommands");
         commandOfInfo = (MRCommandInfoGetCommandFunction)optionalMediaRemoteSymbol("MRMediaRemoteCommandInfoGetCommand");
         isInfoEnabled = (MRCommandInfoGetEnabledFunction)optionalMediaRemoteSymbol("MRMediaRemoteCommandInfoGetEnabled");
+        copyInfoOptions = (MRCommandInfoCopyOptionsFunction)optionalMediaRemoteSymbol("MRMediaRemoteCommandInfoCopyOptions");
         createQueueRequest = (MRCreateQueueRequestFunction)optionalMediaRemoteSymbol("MRPlaybackQueueRequestCreateDefaultWithRange");
         setRequestIncludesInfo = (MRQueueRequestSetFlagFunction)optionalMediaRemoteSymbol("MRPlaybackQueueRequestSetIncludeInfo");
         setRequestIncludesMetadata = (MRQueueRequestSetFlagFunction)optionalMediaRemoteSymbol("MRPlaybackQueueRequestSetIncludeMetadata");
@@ -182,6 +191,44 @@ static void readQueueAbilities(void (^completion)(NSArray<NSString *> *abilities
         if ([enabled containsObject:@129]) [abilities addObject:@"remove"];
         if ([enabled containsObject:@130]) [abilities addObject:@"reorder"];
         completion(abilities);
+    });
+}
+
+static NSNumber *isShuffling(NSDictionary *options) {
+    switch (finiteNumber(options, "kMRMediaRemoteCommandInfoShuffleMode").integerValue) {
+        case shuffleOff: return @NO;
+        case shuffleAlbums:
+        case shuffleSongs: return @YES;
+        default: return nil;
+    }
+}
+
+static NSString *repeatModeName(NSDictionary *options) {
+    switch (finiteNumber(options, "kMRMediaRemoteCommandInfoRepeatMode").integerValue) {
+        case repeatOff: return @"off";
+        case repeatOne: return @"one";
+        case repeatAll: return @"all";
+        default: return nil;
+    }
+}
+
+static void readPublishedModes(void (^completion)(NSNumber *shuffle, NSString *repeatMode)) {
+    if (!canReadQueue() || !copyInfoOptions) {
+        completion(nil, nil);
+        return;
+    }
+    getSupportedCommands(dispatch_get_main_queue(), ^(CFArrayRef commandInfos) {
+        NSNumber *shuffle = nil;
+        NSString *repeatMode = nil;
+        for (id commandInfo in (__bridge NSArray *)commandInfos) {
+            if (!isInfoEnabled(commandInfo)) continue;
+            uint32_t command = commandOfInfo(commandInfo);
+            if (command != changeShuffleModeCommand && command != changeRepeatModeCommand) continue;
+            NSDictionary *options = (__bridge_transfer NSDictionary *)copyInfoOptions(commandInfo);
+            if (command == changeShuffleModeCommand) shuffle = isShuffling(options);
+            if (command == changeRepeatModeCommand) repeatMode = repeatModeName(options);
+        }
+        completion(shuffle, repeatMode);
     });
 }
 
@@ -294,7 +341,8 @@ static void addQueueFields(NSMutableDictionary *line, NSString *currentID, NSArr
 }
 
 static NSString *jsonLine(NSDictionary *info, BOOL playing, int pid, NSString *bundleIdentifier,
-                          NSArray<NSString *> *queueAbilities, NSArray *queueItems) {
+                          NSArray<NSString *> *queueAbilities, NSArray *queueItems,
+                          NSNumber *shuffle, NSString *repeatMode) {
     NSMutableDictionary *line = [NSMutableDictionary dictionary];
     line[@"playing"] = @(playing);
     line[@"pid"] = @(pid);
@@ -329,6 +377,8 @@ static NSString *jsonLine(NSDictionary *info, BOOL playing, int pid, NSString *b
         line[@"contentItemID"] = itemID;
         if (inTransition) line[@"inTransition"] = @(inTransition.boolValue);
         addQueueFields(line, itemID, queueAbilities, queueItems);
+        line[@"shuffle"] = shuffle;
+        line[@"repeatMode"] = repeatMode;
     }
 
     NSData *json = [NSJSONSerialization dataWithJSONObject:line
@@ -404,8 +454,11 @@ static void readNowPlaying(void (^completion)(NSString *line, BOOL hasTitle)) {
     });
 
     dispatch_group_notify(group, main, ^{
-        NSString *title = typedValue(info, "kMRMediaRemoteNowPlayingInfoTitle", [NSString class]);
-        completion(jsonLine(info, playing, pid, bundleIdentifier, queueAbilities, queueItems), title.length > 0);
+        readPublishedModes(^(NSNumber *shuffle, NSString *repeatMode) {
+            NSString *title = typedValue(info, "kMRMediaRemoteNowPlayingInfoTitle", [NSString class]);
+            completion(jsonLine(info, playing, pid, bundleIdentifier, queueAbilities, queueItems, shuffle, repeatMode),
+                       title.length > 0);
+        });
     });
 }
 
@@ -464,11 +517,15 @@ __attribute__((visibility("default")))
 void mentra_bridge_stream(void *interpreter, void *cv) {
     exitWithParent();
     ((MRRegisterFunction)mediaRemoteSymbol("MRMediaRemoteRegisterForNowPlayingNotifications"))(dispatch_get_main_queue());
+    MRSetWantsNotificationsFunction setWantsCommandChanges = (MRSetWantsNotificationsFunction)
+        optionalMediaRemoteSymbol("MRMediaRemoteSetWantsSupportedCommandsChangedNotifications");
+    if (setWantsCommandChanges) setWantsCommandChanges(true);
 
     observe(mediaRemoteString("kMRMediaRemoteNowPlayingInfoDidChangeNotification"), ^{ refresh(); });
     observe(mediaRemoteString("kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification"), ^{ refresh(); });
     observe(optionalMediaRemoteString("kMRMediaRemoteNowPlayingPlaybackQueueDidChangeNotification"), ^{ refresh(); });
     observe(optionalMediaRemoteString("kMRPlaybackQueueContentItemsChangedNotification"), ^{ refresh(); });
+    observe(optionalMediaRemoteString("kMRMediaRemoteSupportedCommandsDidChangeNotification"), ^{ refresh(); });
     observe(mediaRemoteString("kMRMediaRemoteNowPlayingApplicationDidChangeNotification"), ^{
         titleRetriesLeft = 6;
         refresh();

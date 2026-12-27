@@ -98,6 +98,22 @@ handle(cc.changePlaybackPositionCommand, "changePlaybackPosition") { event in
   publish()
 }
 
+cc.changeShuffleModeCommand.currentShuffleType = .off
+cc.changeRepeatModeCommand.currentRepeatType = .off
+handle(cc.changeShuffleModeCommand, "changeShuffleMode") { event in
+  guard let event = event as? MPChangeShuffleModeCommandEvent else { return }
+  print("shuffle \(["off", "items", "collections"][event.shuffleType.rawValue])"); fflush(stdout)
+  cc.changeShuffleModeCommand.currentShuffleType = event.shuffleType
+  let upNext = songs.dropFirst().sorted { $0.id < $1.id }
+  songs = [songs[0]] + (event.shuffleType == .off ? upNext : upNext.reversed())
+  if usesQueueDataSource { invalidateQueue() }
+}
+handle(cc.changeRepeatModeCommand, "changeRepeatMode") { event in
+  guard let event = event as? MPChangeRepeatModeCommandEvent else { return }
+  print("repeat \(["off", "one", "all"][event.repeatType.rawValue])"); fflush(stdout)
+  cc.changeRepeatModeCommand.currentRepeatType = event.repeatType
+}
+
 // MARK: Playback queue
 
 /// Answers MediaPlayer's private MPNowPlayingPlaybackQueueDataSource requests: item identifiers by offset from the

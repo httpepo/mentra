@@ -19,7 +19,7 @@ This folder is the maintained source for verifying what a Mentra user sees and d
 
 ## Proof and skip reporting
 
-- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `upnext`, `transition`, `quality`, `update`, `calendar`, `drag`, `drop`, `settings`, `pref`).
+- Name the path of every proof: real path (probe, volume bump, hook script, seeded preferences, launch) or debug stand-in (`post`, `expand`, `collapse`, `hover`, `page`, `agent`, `lockcard`, `queue`, `queueview`, `key`, `shuffle`, `repeat`, `upnext`, `transition`, `quality`, `update`, `calendar`, `drag`, `drop`, `settings`, `pref`).
 - Capture the action and the resulting state: the `state.log` line before and after, plus a picture of the result: a `shot`, or a `snapshot` where the renderer is enough. Prove a change of size, page or content with a `film`, and a mark that moves by itself with `moves`. Open each PNG and say what it shows, `CLEAN` or not.
 - Pair every visible result with its side effect when the feature has one: files consumed or written in the run's home, preferences in `app.mentra.Mentra.verify`.
 - Record the feature ID and entry point with each artifact.
@@ -52,7 +52,7 @@ Name only user paths, stable handles (presentation IDs, on-screen text, file pat
 
 ## Not mapped yet
 
-- **Menu bar menu and the right-click menus of the island, the left button and the queue's rows.** Clicks only.
+- **Menu bar menu and the right-click menus of the island, the player's left buttons and the queue's rows.** Clicks only.
 - **Last.fm.** It needs the user's own credentials and an approval in the browser.
 - **Lock screen card.** `mentra-verify cmd "lockcard on"` puts the card in an ordinary window where it would sit, behind the desktop picture like the rest of the copy. `mentra-verify windows` lists it as `role=card`, and no command captures its pixels, so a person has to look at it in a copy launched with `--visible`. The real lock screen needs the Mac locked, which a run must never do.
 - **Face Unlock and Equalizer.** Not verifiable with this skill: they need the camera, the user's keychain or system audio recording.
