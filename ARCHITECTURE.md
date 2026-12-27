@@ -10,6 +10,20 @@ A fixed transparent window would swallow clicks meant for the menu bar under it.
 
 A global `mouseMoved` monitor gets every move of the pointer anywhere on the Mac, and a fast mouse makes 400 of them a second. Receiving them took 5% of a core, while the island needs none of them unless the pointer is over its panel. So that monitor starts when the pointer enters the panel. A tracking area on `IslandHostingView` reports the entry, even while the window ignores the mouse. The monitor also starts when a drag hovers the island from a display arranged above. `interactiveRect(on:)` reaches a few points past the top of the screen, where the panel cannot report anything. `pointerMoved` stops the monitor at the first move outside both the panel and that rectangle, after it has noted that the pointer left. Hiding the island in full screen stops it too, and ends the hover in the same step, because a hidden panel handles no move. Nothing else may stop it, or the island would stay open under a pointer that is gone. The island ignores the report of an exit, because AppKit also sends it in the middle of a drag, and a song or a file dragged out of the island must leave it open. The monitor for `leftMouseDragged` still runs all the time, because a file dragged to the notch has to reach the island. A drag anywhere on the screen therefore costs what it did before.
 
+## The island belongs to no desktop
+
+macOS puts every window on one or more Spaces, which are the desktops and the apps in full screen. A window with `.canJoinAllSpaces` belongs to each of them. While you move to another Space, the window server draws that window together with the Space that comes in. The island therefore vanished for the first half of the move and slid back to the notch in the second half. `.stationary` does not help, because it covers only Mission Control.
+
+So `IslandWindowController` moves the panel into `PrivateSpace.island` (`Mentra/Core/PrivateSpace.swift`), a Space that Mentra creates in the window server. That Space always shows, and a move between desktops leaves it alone. The Dock and Control Center keep their own windows in Spaces of the same kind.
+
+The Space has absolute level 0, like the desktops. The window server sorts the windows of all Spaces at one level by their window level, so the island is still above the menu bar and below pop-up menus. At level 1 the island covered pop-up menus too, which would have hidden its own right-click menu and help tags.
+
+Mission Control lifts an app in full screen to level 1 while it moves that app, and as long as the fingers rest on the trackpad. The app then covered the island. So `MissionControlLift` (`Mentra/Island/MissionControlLift.swift`) lifts the island's Space to level 1 for that time. AppKit posts `NSApplicationDidChangeSafeVisibleFrameNotification` 11 to 47 ms before macOS lifts the app, so the island goes first and never disappears. Four times a second, `MissionControlLift` looks whether a desktop is still lifted, and brings the island down when none is. It leaves the island where it is while one of Mentra's menus is open.
+
+An app that enters or leaves full screen still covers the closed island for a few frames of its zoom. AppKit posts nothing before that.
+
+The panel keeps `.canJoinAllSpaces` for a macOS without these private functions. There `attach` returns false, and the island is on every desktop but slides with them.
+
 ## The island shows one derived presentation
 
 `IslandModel` stores only the user's intent: whether the pointer hovers, whether the island is expanded, which page is selected, whether the music page shows the queue, which day and side the Calendar page shows, and which drop zone a file drag is over. What the island shows is computed in `IslandModel.presentation`:
@@ -165,7 +179,7 @@ Mentra reads two long-running child processes: the Now Playing bridge in perl, a
 
 ## Lock-screen windows live in a private Space
 
-macOS has no public API to draw over the lock screen. `LockScreenSpace` (`Mentra/Core/LockScreenSpace.swift`) creates one window-server Space at absolute level 400, above the lock screen's own Space, and moves lock-screen windows into it. Every window attached there is a borderless, non-activating panel that never becomes key, so the password field keeps keyboard focus.
+macOS has no public API to draw over the lock screen. `LockScreenSpace` (`Mentra/Core/LockScreenSpace.swift`) moves lock-screen windows into `PrivateSpace.lockScreen`, a window-server Space at absolute level 400, above the lock screen's own Space. Every window attached there is a borderless, non-activating panel that never becomes key, so the password field keeps keyboard focus.
 
 Two of the private functions involved, `SLSShowSpaces` and `SLSSpaceAddWindowsAndRemoveFromSpaces`, return nothing. An early version read a result from them and got a leftover register value. `attach` now asks the window server which Spaces hold the window, and reports success only when Mentra's Space is among them.
 

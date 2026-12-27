@@ -5,6 +5,7 @@ The island is the black shape over the notch. It matches the notch when nothing 
 ## Sub-features
 
 - `island-window` places one panel at the top center of the chosen display, above the menu bar.
+- `island-spaces` stays at the notch while the user moves between desktops and apps in full screen, and while Mission Control opens and closes.
 - `island-idle` draws a notch-sized shape when nothing is showing.
 - `island-edge` ends sharply: no shadow or other shade around the black shape, at any size.
 - `island-motion` keeps everything inside the black shape while the island grows, shrinks or changes page, and the old content fades out as the new one fades in.
@@ -19,6 +20,7 @@ The island is the black shape over the notch. It matches the notch when nothing 
 - Move the pointer onto the notch and keep it there for a quarter second (Expand on Hover, on by default). Move it away to close.
 - Click the notch with Expand on Hover off. Click again, or click anywhere else, to close.
 - Swipe sideways with two fingers on the open island to change page, or click a page dot.
+- Swipe sideways with three fingers, or press Control with an arrow key, to move to another desktop or app in full screen. Swipe up with three fingers for Mission Control.
 - Right-click the island for **Settings…** and **Quit Mentra**.
 
 ## Driving it with mentra-verify
@@ -29,6 +31,7 @@ Preconditions:
 - `mentra-verify expect idle 45` succeeds.
 
 - **Window placement.** Run `mentra-verify windows island-window`. One line reads `role=island onscreen=1 display=builtin` with `y=0` and `hidden=1`, centered on that display: on a 1512-point-wide display, `x=410 y=0 w=692 h=264`. Its level above the menu bar shows only in a copy launched with `--visible`, as `hidden=0`.
+- **Another desktop (where the window belongs).** Run `mentra-verify windows island-spaces`. The `role=island` line reads `desktops=0`, so no desktop takes the island along. On code that keeps the island on every desktop, it reads their number.
 - **Closed island.** Run `mentra-verify state island-idle` and `mentra-verify snapshot island-idle`. The state reads `presentation=idle expanded=false`, and the render shows only a notch-sized black shape at the top.
 - **Edge at rest.** Run `mentra-verify shot island-edge-idle`. It prints `island=194x24` on a display without a notch, or about `191x32` on a MacBook Pro's own, then `CLEAN`. Run `mentra-verify cmd "post airPods"`, wait 0.8 s for the island to settle, and run `mentra-verify shot island-edge-card`: `island=414x116` or `418x124`, and `CLEAN`. A shadow prints `HALO`.
 - **Motion (debug stand-in for the pointer, real pixels).** After `mentra-verify expect idle 10`, run `mentra-verify film island-motion-open expand`, then `mentra-verify film island-motion-close collapse`. Do the same with `"post airPods"` and `dismiss`, and with `"drag shelf"` and `"drag end"`. Each prints how the size changed, such as `island=194x24->578x196`, and `CLEAN`. In the sheets, the content sits inside the black shape in every frame.
@@ -47,4 +50,6 @@ Preconditions:
 - `film` needs a command that changes the island. `expand` on an open island, or `page agent` on the Agents page, prints `STILL`, also while the bars or the clock move.
 - With `--seed island.hideInFullscreen -bool true` and a full-screen app on that display, the window is ordered out: `windows` shows `onscreen=0`, while `state` and `snapshot` still work. Without the seed, it stays on screen.
 - A help tag needs a real pointer that rests in a window that takes the mouse, so `island-help-tags` needs a person and a copy launched with `--visible`. AppKit shows no second tag until the pointer has moved.
+- `desktops=0` says where the window belongs, not what the user sees during a move. Only a film of the display while the Space changes shows that, and it takes over the user's screen for about 15 seconds.
+- A hidden copy does not rise with Mission Control, because it would come out from behind the desktop picture. Test that with `--visible`, over an app in full screen.
 - With the lid closed, the island goes to the first display instead, so `windows` shows `display=external-<id>`.

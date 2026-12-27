@@ -218,6 +218,7 @@ final class IslandWindowController {
             panel.orderOut(nil)
         } else {
             panel.orderFrontRegardless()
+            PrivateSpace.island.attach(panel)
         }
     }
 }

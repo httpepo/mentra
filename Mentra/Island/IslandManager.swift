@@ -4,6 +4,7 @@ import AppKit
 final class IslandManager {
     private let hub: Hub
     private var controllers: [CGDirectDisplayID: IslandWindowController] = [:]
+    private let missionControlLift = MissionControlLift()
 
     init(hub: Hub) {
         self.hub = hub
