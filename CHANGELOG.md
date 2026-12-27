@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The island stays at the notch while you move between desktops and apps in full screen, with a three-finger swipe or with Control and an arrow key. Before, it vanished when the move began and slid back in with the next screen.
+- The island stays at the notch, in front of everything, while Mission Control opens and closes. Before, an app in full screen covered it or shrank together with it.
+
 ## [1.6.1] - 2026-12-26
 
 ### Removed
