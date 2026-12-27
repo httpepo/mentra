@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
 ### Added
 
 - A repeat button beside the shuffle button on the music page, for Music and Spotify. In Music, each click goes from off to all songs to one song. **Left Buttons** under **Settings > Music** was **Left Button**. It now chooses shuffle and repeat, favorite and repeat, repeat alone, or none, and keeps the choice you made before.
@@ -99,7 +101,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/httpepo/mentra/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/httpepo/mentra/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/httpepo/mentra/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/httpepo/mentra/compare/v1.3.0...v1.4.0
