@@ -46,6 +46,22 @@ func isCoveredByDesktopPicture(_ window: [String: Any]) -> Bool {
     }
 }
 
+let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+
+func windowServer<T>(_ name: String, as type: T.Type) -> T? {
+    dlsym(skyLight, name).map { unsafeBitCast($0, to: type) }
+}
+
+func desktops(holding window: Int) -> String {
+    guard let connection = windowServer("SLSMainConnectionID", as: (@convention(c) () -> Int32).self)?(),
+          let copyDisplays = windowServer("SLSCopyManagedDisplaySpaces", as: (@convention(c) (Int32) -> Unmanaged<CFArray>?).self),
+          let copySpaces = windowServer("SLSCopySpacesForWindows", as: (@convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?).self),
+          let displays = copyDisplays(connection)?.takeRetainedValue() as? [[String: Any]] else { return "unknown" }
+    let desktops = displays.flatMap { $0["Spaces"] as? [[String: Any]] ?? [] }.compactMap { $0["id64"] as? NSNumber }
+    let spaces = copySpaces(connection, 0xFFFF, [NSNumber(value: window)] as CFArray)?.takeRetainedValue() as? [NSNumber] ?? []
+    return String(Set(spaces).intersection(desktops).count)
+}
+
 let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
 for window in windows {
     let owner = window[kCGWindowOwnerName as String] as? String ?? ""
@@ -63,5 +79,5 @@ for window in windows {
     let title = window[kCGWindowName as String] as? String ?? ""
     print("id=\(id) role=\(role) onscreen=\(onscreen ? 1 : 0) display=\(displayName(of: frame)) "
         + "x=\(Int(frame.minX)) y=\(Int(frame.minY)) w=\(Int(frame.width)) h=\(Int(frame.height)) "
-        + "hidden=\(isCoveredByDesktopPicture(window) ? 1 : 0) owner=\(owner) pid=\(pid) title=\(title)")
+        + "hidden=\(isCoveredByDesktopPicture(window) ? 1 : 0) desktops=\(desktops(holding: id)) owner=\(owner) pid=\(pid) title=\(title)")
 }
