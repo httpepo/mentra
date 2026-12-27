@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A borderless, non-activating panel that floats above the menu bar on every Space.
-/// It never activates Mentra, so the app you are using stays in front.
 final class IslandPanel: NSPanel {
     var acceptsKey = false
 

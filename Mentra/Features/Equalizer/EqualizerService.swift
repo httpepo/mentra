@@ -4,20 +4,15 @@ import Observation
 
 extension Prefs {
     static let equalizerEnabled = PrefKey("eq.enabled", false)
-    /// The curves, as `EQProfiles` JSON.
     static let equalizerProfiles = PrefKey("eq.profiles", "")
-    /// Bundle IDs of apps that have played, newest first, one per line.
     static let equalizerRecentApps = PrefKey("eq.recentApps", "")
 }
 
-/// An app's name and icon, for the settings pane.
 struct EQAppInfo {
     let name: String
     let icon: NSImage?
 }
 
-/// Equalizes the app that is playing with that app's own curve. A private process tap takes the app's sound and
-/// mutes it while Mentra reads it; a private aggregate device on the default output plays the processed sound.
 @MainActor
 @Observable
 final class EqualizerService {
@@ -25,18 +20,14 @@ final class EqualizerService {
     private(set) var permission: CapturePermission = .unknown
     private(set) var isEnabled = false
     private(set) var profiles = EQProfiles()
-    /// Apps that have played, newest first.
     private(set) var recentApps: [String] = []
 
     private let nowPlaying: NowPlayingService
     private let graph = EQAudioGraph()
-    /// The app that played last. Now Playing can collapse a paused song at once, so the pause grace period runs
-    /// on the time Mentra saw it stop.
     @ObservationIgnored private var lastPlayed: PlayingApp?
     @ObservationIgnored private var request: GraphRequest?
     @ObservationIgnored private var graphIsRunning = false
     @ObservationIgnored private var postedCoefficients: [Double] = []
-    /// A graph that failed to build. It is not tried again until something about it changes.
     @ObservationIgnored private var failedSpec: GraphSpec?
     @ObservationIgnored private var userAsked = false
     @ObservationIgnored private var asleep = false
@@ -49,13 +40,10 @@ final class EqualizerService {
     @ObservationIgnored private var appInfo: [String: EQAppInfo] = [:]
     @ObservationIgnored private var nextRequestID = 0
 
-    /// Follows `nowPlaying` for the app to equalize.
     init(nowPlaying: NowPlayingService) {
         self.nowPlaying = nowPlaying
     }
 
-    /// Reads the preferences and starts following playback and the audio hardware. Never prompts: when macOS has
-    /// not answered for audio capture yet, the engine waits for the user to turn it on in settings.
     func start() {
         guard !started else { return }
         started = true
@@ -80,9 +68,6 @@ final class EqualizerService {
         reconcile()
     }
 
-    // MARK: Settings
-
-    /// Turning the equalizer on from settings is the one place the audio-capture prompt may appear.
     func setEnabled(_ enabled: Bool) {
         Prefs.set(Prefs.equalizerEnabled, enabled)
         isEnabled = enabled
@@ -93,7 +78,6 @@ final class EqualizerService {
         }
     }
 
-    /// Shows macOS's audio-capture prompt if it has not been answered, and starts once it is.
     func askForAccess() {
         userAsked = true
         if permission == .undetermined || permission == .unknown {
@@ -116,19 +100,16 @@ final class EqualizerService {
         save(profiles)
     }
 
-    /// The default curve goes back to Flat; an app goes back to the default curve.
     func reset(_ owner: CurveOwner) {
         var profiles = self.profiles
         profiles.reset(owner)
         save(profiles)
     }
 
-    /// The apps the settings pane offers: those that have played, then any others with a curve of their own.
     var pickerApps: [String] {
         recentApps + profiles.appCurves.keys.filter { !recentApps.contains($0) }.sorted()
     }
 
-    /// The app the engine is starting or running on.
     var target: EQTarget? {
         switch state {
         case .starting(let target), .running(let target): target
@@ -140,7 +121,6 @@ final class EqualizerService {
         if let cached = appInfo[bundleID] { return cached }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
         let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        // A menu row draws the icon at its size, so shrink a copy to 16 points.
         let icon = (running?.icon ?? url.map { NSWorkspace.shared.icon(forFile: $0.path) })?.copy() as? NSImage
         icon?.size = NSSize(width: 16, height: 16)
         let info = EQAppInfo(name: running?.localizedName ?? url?.deletingPathExtension().lastPathComponent ?? bundleID,
@@ -156,10 +136,6 @@ final class EqualizerService {
         postCurve()
     }
 
-    // MARK: Engine
-
-    /// Derives what the engine should do from the current inputs and converges on it. Running it again with
-    /// nothing new changes nothing.
     private func reconcile() {
         let inputs = readInputs()
         switch EngineGoal(inputs) {
@@ -185,7 +161,6 @@ final class EqualizerService {
         let now = Date()
         var inputs = EngineInputs(enabled: isEnabled, permission: permission, userAsked: userAsked, asleep: asleep,
                                   playing: lastPlayed, output: nil, processes: [], now: now)
-        // The hardware matters only once there is an app to equalize.
         if isEnabled, let playing = lastPlayed, playing.isAudible(at: now) {
             inputs.output = EQOutput.current()
             inputs.processes = AppAudio.processes(ofApp: playing.target.bundleID)
@@ -224,7 +199,6 @@ final class EqualizerService {
         EQChain(gains: profiles.curve(forApp: spec.target.bundleID).gains, sampleRate: spec.output.sampleRate).packed
     }
 
-    /// Hands the running graph its app's curve when it changed. The renderer crossfades to it.
     private func postCurve() {
         guard let request else { return }
         let coefficients = coefficients(for: request.spec)
@@ -236,8 +210,6 @@ final class EqualizerService {
     private func show(_ state: EngineState) {
         if state != self.state { self.state = state }
     }
-
-    // MARK: Inputs
 
     private func followNowPlaying() {
         let playback = withObservationTracking {
@@ -298,14 +270,12 @@ final class EqualizerService {
         followOutputSampleRate()
     }
 
-    /// A new sample rate on the output means new coefficients, so the graph is rebuilt.
     private func followOutputSampleRate() {
         outputListener = HAL.uint32(HAL.system, kAudioHardwarePropertyDefaultOutputDevice).map {
             HALListener($0, kAudioDevicePropertyNominalSampleRate) { [weak self] in self?.reconcile() }
         }
     }
 
-    /// coreaudiod restarted: every object and listener is gone, so forget the graph and listen again.
     private func audioServiceRestarted() {
         graph.forget()
         request = nil
@@ -320,7 +290,6 @@ final class EqualizerService {
         reconcile()
     }
 
-    /// While the prompt waits for an answer, check once a second.
     private func updatePermissionPoll() {
         guard isEnabled, userAsked, permission == .undetermined else {
             permissionPoll?.cancel()
@@ -336,7 +305,6 @@ final class EqualizerService {
         }
     }
 
-    /// Reconciles again at `date`, when a paused app's grace period ends.
     private func scheduleWakeUp(at date: Date?) {
         wakeUp?.cancel()
         wakeUp = date.map { date in

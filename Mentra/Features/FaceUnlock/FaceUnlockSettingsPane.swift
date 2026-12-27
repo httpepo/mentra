@@ -53,7 +53,6 @@ struct FaceUnlockSettingsPane: View {
 
             Section {
                 LabeledContent("Match Strictness") {
-                    // Rounded instead of `step`, which would draw a tick mark for every hundredth.
                     Slider(value: Binding(get: { threshold }, set: { threshold = ($0 * 100).rounded() / 100 }),
                            in: FaceUnlockSettings.thresholdRange)
                     Text(threshold, format: .number.precision(.fractionLength(2)))

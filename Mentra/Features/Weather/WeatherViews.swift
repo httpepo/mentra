@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The island's weather page: the city and the weather now, then the next hours or, in the detailed
-/// layout, the next five days.
 struct WeatherPage: View {
     let service: WeatherService
     @AppStorage(Prefs.weatherUnits) private var units: UnitsPreference
@@ -79,8 +77,6 @@ private struct CurrentConditions: View {
     }
 }
 
-/// Now, from the current conditions so it matches the big temperature, then the next five hours.
-/// Hours are labelled in the place's time zone, which the page puts in the environment.
 private struct HourlyForecastStrip: View {
     let snapshot: WeatherSnapshot
     let now: Date
@@ -143,7 +139,6 @@ private struct HourColumn: View {
     }
 }
 
-/// Today and the following days, each with its low-to-high range drawn on one shared scale.
 private struct DailyForecastList: View {
     let snapshot: WeatherSnapshot
     let now: Date
@@ -185,7 +180,6 @@ private struct TemperatureRangeBar: View {
     let high: Double
     let lowest: Double
     let highest: Double
-    /// The temperature now, drawn as a dot on today's bar.
     let marker: Double?
 
     var body: some View {
@@ -223,7 +217,6 @@ private struct ConditionSymbol: View {
     }
 }
 
-/// Beside the city: a spinner while updating, or a button to try again after an update failed.
 private struct RefreshStatus: View {
     let service: WeatherService
 
@@ -250,7 +243,6 @@ private struct RefreshStatus: View {
     }
 }
 
-/// Fills the page when there is no weather at all to show.
 private struct FailureMessage: View {
     let failure: WeatherFailure
     let service: WeatherService
@@ -314,7 +306,6 @@ private extension WeatherFailure {
 }
 
 private extension Color {
-    /// A temperature's colour on the range bars, from icy blue to hot orange.
     init(celsius: Double) {
         switch celsius {
         case ..<0: self.init(red: 0.45, green: 0.6, blue: 1)

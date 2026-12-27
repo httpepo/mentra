@@ -38,15 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Opening Mentra again while it runs (from Finder or Spotlight) shows its settings,
-    /// which is the way back in when the menu bar icon is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         SettingsWindowController.shared.show()
         return false
     }
 
-    /// UserDefaults posts its change notification for every key, SwiftUI's own writes included,
-    /// so only rebuild the windows when a preference they depend on actually changed.
     private func preferencesChanged() {
         keepAwake.set(Prefs.get(Prefs.keepDisplayAwake))
         let config = WindowConfig.current
@@ -56,14 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The preferences that shape the island windows themselves.
 private struct WindowConfig: Equatable {
     var screens: ScreenChoice
     var widthAdjust: Double
     var heightAdjust: Double
     var hideFromScreenCapture: Bool
     var hideInFullscreen: Bool
-    /// Whether the island takes keyboard focus while it shows the player.
     var playerShortcuts: Bool
 
     @MainActor static var current: WindowConfig {

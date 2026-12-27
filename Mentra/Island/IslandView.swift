@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The root of every island window: the black notch shape, sized for the current presentation,
-/// with that presentation's content inside it.
 struct IslandView: View {
     let model: IslandModel
     @AppStorage(Prefs.showNotchOutline) private var showNotchOutline: Bool
@@ -41,8 +39,6 @@ struct IslandView: View {
         .animation(.smooth(duration: 0.28), value: model.presentation.contentID)
     }
 
-    /// Opening overshoots a little, so the island pops out of the notch.
-    /// Closing is critically damped, so it tucks back in without wobbling.
     private static let openSpring = Animation.spring(response: 0.42, dampingFraction: 0.72)
     private static let closeSpring = Animation.spring(response: 0.3, dampingFraction: 1.0)
 }
@@ -73,7 +69,6 @@ private struct IslandContent: View {
     }
 }
 
-/// Routes each overlay to its feature's view.
 struct OverlayView: View {
     let overlay: Overlay
     let metrics: NotchMetrics
@@ -90,7 +85,6 @@ struct OverlayView: View {
     }
 }
 
-/// Routes each live activity to its feature's compact view.
 struct ActivityView: View {
     let activity: LiveActivity
     let hub: Hub
@@ -105,8 +99,6 @@ struct ActivityView: View {
     }
 }
 
-/// Lays compact content out beside the notch: `leading` in the left wing, `trailing` in the right.
-/// Views shown in the `hud` size pass `wing: metrics.hudWing`.
 struct CompactWings<Leading: View, Trailing: View>: View {
     let metrics: NotchMetrics
     var wing: CGFloat?
@@ -123,7 +115,6 @@ struct CompactWings<Leading: View, Trailing: View>: View {
     }
 }
 
-/// An overlay drawn from the generic payload facts: symbol on the left, level or title on the right.
 struct GenericOverlayView: View {
     let payload: any OverlayPayload
     let metrics: NotchMetrics
@@ -148,7 +139,6 @@ struct GenericOverlayView: View {
     }
 }
 
-/// A thin rounded progress bar.
 struct LevelBar: View {
     var level: Double
     var tint: Color = .white
@@ -157,7 +147,6 @@ struct LevelBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.18))
-                // An empty track at zero, not a dot, so a muted level reads as empty.
                 Capsule().fill(tint)
                     .frame(width: level <= 0 ? 0 : max(proxy.size.height, proxy.size.width * min(level, 1)))
             }

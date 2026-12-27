@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// What the lock-screen pill shows.
 enum PillState: Equatable {
     case ready
     case scanning(LivenessCheck)
@@ -9,8 +8,6 @@ enum PillState: Equatable {
     case failure(ScanFailure, LivenessCheck)
     case lockedOut
 
-    /// Nil when there should be no pill: never while unlocked, and otherwise only while Face Unlock may
-    /// work or has just been locked out.
     init?(phase: ScanPhase, verdict: UnlockVerdict, liveness: LivenessCheck) {
         guard verdict != .blocked(.notLocked) else { return nil }
         switch phase {
@@ -62,7 +59,6 @@ enum PillState: Equatable {
     }
 }
 
-/// The pill on the lock screen: a small panel below the notch, above the lock screen's shield.
 @MainActor
 final class UnlockPillController {
     private static let size = CGSize(width: 380, height: 48)
@@ -74,8 +70,6 @@ final class UnlockPillController {
         self.onClick = onClick
     }
 
-    /// Shows `state` and returns whether the panel sits on the lock screen. Attaches the panel on every
-    /// call, because the window server forgets the arrangement across some lock and wake cycles.
     func show(_ state: PillState) -> Bool {
         model.state = state
         let panel = panel ?? makePanel()
@@ -103,7 +97,6 @@ final class UnlockPillController {
     }
 }
 
-/// Borderless and non-activating, and it never becomes key, so the password field keeps the keyboard.
 private final class PillPanel: NSPanel {
     override init(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
@@ -194,7 +187,6 @@ private struct PillIcon: View {
     }
 }
 
-/// A ring that spins once a second around a dimmed Face ID glyph.
 private struct ScanRing: View {
     var body: some View {
         TimelineView(.animation) { context in
@@ -211,7 +203,6 @@ private struct ScanRing: View {
     }
 }
 
-/// Three quick side-to-side shakes each time `phase` animates up by one.
 private struct Shake: GeometryEffect {
     var phase: CGFloat
 

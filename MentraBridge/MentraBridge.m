@@ -1,29 +1,3 @@
-// Streams the system Now Playing state as JSON lines on stdout.
-// mediaremoted answers Now Playing queries only from processes it trusts, and Mentra is not one of them,
-// so /usr/bin/perl hosts this framework: Mentra/Features/NowPlaying/mentra-nowplaying.pl loads it and calls
-// mentra_bridge_stream, which never returns. Each line is one JSON object:
-//
-//   title, artist, album      strings, absent when unknown
-//   duration, elapsedTime     seconds, absent when unknown
-//   timestamp                 system uptime in seconds (NSProcessInfo.systemUptime) at which elapsedTime held
-//   playbackRate              1 while playing at normal speed
-//   playing                   whether the source app is playing
-//   bundleIdentifier, pid     the source app
-//   artworkData               base64, with artworkMimeType
-//   contentItemID             the song's item in the app's playback queue
-//   inTransition              true while the app moves from the song to the next one (a mix or a silence trim)
-//   audioFormat               {codec, sampleRate, bitDepth, spatialized, multiChannel, tier} of the song as it
-//                             plays, with codec as the FourCC's text, such as "alac" or "qaac"
-//   transition                {start, end, style}: when the app mixes the song into the next one, in seconds
-//                             into the song
-//   queueAbilities            which of "play", "remove" and "reorder" the app accepts for its queue
-//   queue                     up to 12 songs after this one, in play order, each {id, title, artist, album,
-//                             duration, artworkData} with the artwork as base64 JPEG of about 96 px
-//
-// A line without a title means nothing is playing. An app that accepts none of the three queue commands gets no
-// queueAbilities, queue, audioFormat or transition, which all come from its playback queue. Identical consecutive
-// lines are suppressed.
-
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
 #import <errno.h>
@@ -49,7 +23,6 @@ typedef CFStringRef (*MRItemGetIdentifierFunction)(id);
 typedef CFDictionaryRef (*MRItemCopyInfoFunction)(id);
 typedef CFDataRef (*MRItemGetArtworkFunction)(id);
 
-/// The most songs after the current one that a line lists.
 static const long upNextLimit = 12;
 
 static const uint32_t changeRepeatModeCommand = 25;
@@ -57,7 +30,6 @@ static const uint32_t changeShuffleModeCommand = 26;
 enum { repeatOff = 1, repeatOne, repeatAll };
 enum { shuffleOff = 1, shuffleAlbums, shuffleSongs };
 
-/// A MediaRemote symbol, or NULL when this macOS lacks it.
 static void *optionalMediaRemoteSymbol(const char *name) {
     static void *framework;
     static dispatch_once_t once;
@@ -67,7 +39,6 @@ static void *optionalMediaRemoteSymbol(const char *name) {
     return framework ? dlsym(framework, name) : NULL;
 }
 
-/// A MediaRemote symbol the bridge cannot work without. Exits when this macOS lacks it.
 static void *mediaRemoteSymbol(const char *name) {
     void *pointer = optionalMediaRemoteSymbol(name);
     if (!pointer) {
@@ -86,8 +57,6 @@ static NSString *optionalMediaRemoteString(const char *name) {
     return pointer ? (__bridge NSString *)*pointer : nil;
 }
 
-/// The value of a Now Playing info key, when it has the expected type. A key this macOS does not export reads as
-/// absent, the same as a key the app did not publish.
 static id typedValue(NSDictionary *info, const char *key, Class type) {
     NSString *name = optionalMediaRemoteString(key);
     id value = name ? info[name] : nil;
@@ -102,8 +71,6 @@ static NSNumber *finiteNumber(NSDictionary *info, const char *key) {
     return finiteValue(typedValue(info, key, [NSNumber class]));
 }
 
-/// A property of a private MediaRemote object, read by name, or nil when this macOS does not have it. KVC throws
-/// for a key the class lacks, and the property names come from inspecting the running system.
 static id propertyValue(id object, NSString *key) {
     @try {
         return [object valueForKey:key];
@@ -148,8 +115,6 @@ static MRItemGetIdentifierFunction itemIdentifier;
 static MRItemCopyInfoFunction copyItemInfo;
 static MRItemGetArtworkFunction itemArtwork;
 
-/// Loads the playback queue functions once. The queue fields need all of them, and without them a line simply
-/// has no queue fields: Now Playing works on systems that lack one.
 static BOOL canReadQueue(void) {
     static BOOL available;
     static dispatch_once_t once;
@@ -174,8 +139,6 @@ static BOOL canReadQueue(void) {
     return available;
 }
 
-/// Reads which queue commands the app accepts: PlayItemInPlaybackQueue (131), RemoveFromPlaybackQueue (129) and
-/// ReorderPlaybackQueue (130), by the names a line gives them.
 static void readQueueAbilities(void (^completion)(NSArray<NSString *> *abilities)) {
     if (!canReadQueue()) {
         completion(@[]);
@@ -232,9 +195,6 @@ static void readPublishedModes(void (^completion)(NSNumber *shuffle, NSString *r
     });
 }
 
-/// Reads the app's playback queue from the current song on, with each song's info, metadata and small artwork.
-/// Hands back nil when the app has no queue, or when it has not answered within two seconds: the queue comes from
-/// the app itself, and a hung app must not hold up the rest of the line.
 static void readPlaybackQueue(void (^completion)(NSArray *items)) {
     if (!canReadQueue()) {
         completion(nil);
@@ -245,8 +205,6 @@ static void readPlaybackQueue(void (^completion)(NSArray *items)) {
     setRequestIncludesMetadata(request, YES);
     setRequestIncludesArtwork(request, YES);
     @try {
-        // MediaRemote exports no function for the artwork size. Without these the app sends its default size,
-        // which only makes the line longer.
         [request setValue:@96 forKey:@"artworkWidth"];
         [request setValue:@96 forKey:@"artworkHeight"];
     } @catch (NSException *exception) {
@@ -266,7 +224,6 @@ static void readPlaybackQueue(void (^completion)(NSArray *items)) {
     });
 }
 
-/// A FourCC such as 1902207331 as its four characters, "qaac", or nil when they are not printable.
 static NSString *fourCharacterCode(uint32_t code) {
     unsigned char characters[4] = {(unsigned char)(code >> 24), (unsigned char)(code >> 16),
                                    (unsigned char)(code >> 8), (unsigned char)code};
@@ -276,7 +233,6 @@ static NSString *fourCharacterCode(uint32_t code) {
     return [[NSString alloc] initWithBytes:characters length:4 encoding:NSASCIIStringEncoding];
 }
 
-/// The `audioFormat` field, from the current song's MRContentItemMetadataAudioFormat.
 static NSDictionary *audioFormat(id format) {
     if (!format) return nil;
     NSNumber *codec = finiteValue(propertyValue(format, @"codec"));
@@ -290,7 +246,6 @@ static NSDictionary *audioFormat(id format) {
     return value;
 }
 
-/// The `transition` field, from the current song's transitionInfo dictionary.
 static NSDictionary *transition(id transitionInfo) {
     if (![transitionInfo isKindOfClass:[NSDictionary class]]) return nil;
     NSNumber *start = finiteValue(transitionInfo[@"startTime"]);
@@ -300,7 +255,6 @@ static NSDictionary *transition(id transitionInfo) {
     return @{@"start": start, @"end": end, @"style": @(style.integerValue)};
 }
 
-/// One song after the current one, as `queue` lists it, or nil without the identifier that queue commands name.
 static NSDictionary *queueEntry(id item) {
     NSString *identifier = (__bridge NSString *)itemIdentifier(item);
     if (identifier.length == 0) return nil;
@@ -316,8 +270,6 @@ static NSDictionary *queueEntry(id item) {
     return entry;
 }
 
-/// Adds what the playback queue tells about the current song and the songs after it. `items` starts at the
-/// current song, which `currentID` names; when no item matches, the first one is current.
 static void addQueueFields(NSMutableDictionary *line, NSString *currentID, NSArray<NSString *> *abilities,
                            NSArray *items) {
     NSUInteger current = [items indexOfObjectPassingTest:^BOOL(id item, NSUInteger index, BOOL *stop) {
@@ -358,8 +310,6 @@ static NSString *jsonLine(NSDictionary *info, BOOL playing, int pid, NSString *b
 
         NSNumber *elapsed = finiteNumber(info, "kMRMediaRemoteNowPlayingInfoElapsedTime");
         if (elapsed) {
-            // MediaRemote stamps the elapsed time with a wall-clock date. Carry it as uptime, which no clock
-            // adjustment moves; rounding to a millisecond keeps repeated reads of one state identical.
             NSDate *stamp = typedValue(info, "kMRMediaRemoteNowPlayingInfoTimestamp", [NSDate class]);
             NSTimeInterval uptime = NSProcessInfo.processInfo.systemUptime + (stamp ? stamp.timeIntervalSinceNow : 0);
             line[@"elapsedTime"] = elapsed;
@@ -389,7 +339,6 @@ static NSString *jsonLine(NSDictionary *info, BOOL playing, int pid, NSString *b
 
 #pragma mark Fetching
 
-/// Reads everything a line needs and hands back the line on the main queue.
 static void readNowPlaying(void (^completion)(NSString *line, BOOL hasTitle)) {
     static MRGetInfoFunction getInfo;
     static MRGetIsPlayingFunction getIsPlaying;
@@ -466,8 +415,6 @@ static BOOL isReading;
 static BOOL readAgain;
 static int titleRetriesLeft;
 
-/// Reads and writes one line. Requests that arrive during a read are folded into one more read after it,
-/// so a burst of notifications costs two reads, not one per notification.
 static void refresh(void) {
     if (isReading) {
         readAgain = YES;
@@ -481,8 +428,6 @@ static void refresh(void) {
             readAgain = NO;
             refresh();
         } else if (!hasTitle && titleRetriesLeft > 0) {
-            // Right after launch or an app switch MediaRemote can answer before the app has published its
-            // track. Look again a few times over the next seconds.
             titleRetriesLeft -= 1;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 refresh();
@@ -500,8 +445,6 @@ static void exitWithParent(void) {
     if (getppid() != parent) exit(0);
 }
 
-/// Runs `handler` on the main queue for every notification named `name`. A nil name, one this macOS does not
-/// export, is skipped.
 static void observe(NSString *name, void (^handler)(void)) {
     if (!name) return;
     [NSNotificationCenter.defaultCenter addObserverForName:name
@@ -512,7 +455,6 @@ static void observe(NSString *name, void (^handler)(void)) {
 
 #pragma mark Entry point
 
-/// Called by perl as an XSUB, so it receives the interpreter and the CV, which it ignores. Never returns.
 __attribute__((visibility("default")))
 void mentra_bridge_stream(void *interpreter, void *cv) {
     exitWithParent();

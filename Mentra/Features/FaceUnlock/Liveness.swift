@@ -1,13 +1,10 @@
 import Foundation
 
-/// The motion a scan must see before it may unlock. A still photo shows neither a blink nor a head
-/// turn, so there is no case that checks nothing.
 enum LivenessCheck: Equatable {
     case blink
     case headTurn
     case blinkAndHeadTurn
 
-    /// Turning the blink off leaves the head turn on, whatever the head-turn setting says.
     init(requireBlink: Bool, alsoRequireHeadTurn: Bool) {
         switch (requireBlink, alsoRequireHeadTurn) {
         case (true, false): self = .blink
@@ -25,8 +22,6 @@ enum LivenessCheck: Equatable {
     }
 }
 
-/// Sees one blink: the eye openness falls below 55% of the widest it has been during the scan, after at
-/// least two open frames, then comes back to 80% of that widest value.
 struct BlinkDetector {
     static let closedFraction = 0.55
     static let reopenedFraction = 0.8
@@ -50,8 +45,6 @@ struct BlinkDetector {
     }
 }
 
-/// Sees a small head turn: the yaw, as the median of each three frames in a row so a single stray
-/// frame cannot fake it, spans at least 0.12 during the scan. That is a turn of about 15°.
 struct HeadTurnDetector {
     static let requiredSpan = 0.12
 

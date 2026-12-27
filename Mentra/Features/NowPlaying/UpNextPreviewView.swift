@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The next song in the `medium` card before the shown song hands over to it: its artwork, title and artist, and a
-/// ring that drains to the handover with the seconds left inside it.
 struct UpNextPreviewView: View {
     let preview: UpNextPreview
     let metrics: NotchMetrics
@@ -33,7 +31,6 @@ struct UpNextPreviewView: View {
     }
 }
 
-/// A ring that is full `UpNextPreview.lead` seconds before `handover` and empty at it, with the whole seconds left.
 private struct CountdownRing: View {
     let handover: Date
     let tint: Color

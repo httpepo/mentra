@@ -1,9 +1,5 @@
 import SwiftUI
 
-// MARK: - Compact island
-
-/// The artwork in the left wing and thin bars in the right one that move while music plays. While the app mixes into
-/// the next song, the next song's artwork fades in over the artwork and the bars ripple.
 struct NowPlayingCompactView: View {
     let service: NowPlayingService
     let metrics: NotchMetrics
@@ -29,19 +25,15 @@ struct NowPlayingCompactView: View {
     }
 }
 
-/// Thin bars that bounce while playing and lie flat while paused.
 private struct LevelBars: View {
     let isPlaying: Bool
-    /// Ripples the bars out from the middle in a wave instead of bouncing them.
     let isMixing: Bool
     let tint: Color
     let height: CGFloat
 
     private static let barWidth: CGFloat = 2.5
     private static let speeds: [Double] = [5.2, 7.7, 6.3, 8.6, 5.8, 7.1]
-    /// Waves a second that start from the middle bars while mixing.
     private static let rippleRate = 1.1
-    /// How far a wave lags behind for each bar it travels out, in waves.
     private static let rippleLag = 0.2
 
     var body: some View {
@@ -77,11 +69,8 @@ private struct LevelBars: View {
     }
 }
 
-// MARK: - Expanded island
-
 struct NowPlayingPage: View {
     let service: NowPlayingService
-    /// True while the page shows the playing app's queue where the song's name and progress are.
     @Binding var isShowingQueue: Bool
 
     var body: some View {
@@ -241,7 +230,6 @@ private struct SongClock<Content: View>: View {
     }
 }
 
-/// A small capsule at the end of the artist line, such as the song's audio quality.
 private struct TrackBadge: View {
     var symbol: String?
     let title: String
@@ -280,11 +268,9 @@ private struct LyricLine: View {
     }
 }
 
-/// The song's progress, with elapsed and remaining time. Dragging or clicking it seeks.
 private struct ScrubBar: View {
     let position: TimeInterval
     let duration: TimeInterval
-    /// An audible transition into the next song, marked as a lighter stretch of the bar so the mix's start shows.
     let mix: SongTransition?
     let tint: Color
     let seek: (TimeInterval) -> Void
@@ -364,10 +350,8 @@ private struct ControlsRow: View {
         .animation(.smooth(duration: 0.2), value: offersQueue)
     }
 
-    /// Room for two buttons on each side, so the transport buttons stay centered.
     private static let sideWidth: CGFloat = 60
 
-    /// True for an app whose queue Mentra shows. The button also stays while the queue is open, as the way back.
     private var offersQueue: Bool {
         isShowingQueue || service.upNext != nil
     }
@@ -411,7 +395,6 @@ private struct ControlsRow: View {
         "Repeat \(mode.title(in: service.scriptablePlayer))"
     }
 
-    /// Every mode the playing app has, then the choice of button. With an app Mentra cannot ask, only the choice.
     @ViewBuilder private var modesMenu: some View {
         let modes = service.modes
         if let shuffle = modes.shuffle {
@@ -436,7 +419,6 @@ private struct ControlsRow: View {
     }
 }
 
-/// Dimmed when the playing app cannot be asked.
 private struct ModeButton: View {
     let symbol: String
     let title: String
@@ -455,7 +437,6 @@ private struct ModeButton: View {
     }
 }
 
-/// Switches the page between the song and its app's queue.
 private struct QueueButton: View {
     @Binding var isOn: Bool
 
@@ -488,7 +469,6 @@ private struct IslandButton: View {
 }
 
 private struct PressableStyle: ButtonStyle {
-    /// How far the label shrinks while pressed.
     var pressedScale: CGFloat = 0.86
     var tint: Color = .white
     @Environment(\.isEnabled) private var isEnabled
@@ -502,7 +482,6 @@ private struct PressableStyle: ButtonStyle {
     }
 }
 
-/// Picks the system output device.
 private struct OutputMenu: View {
     let outputs: AudioOutputs
 
@@ -524,8 +503,6 @@ private struct OutputMenu: View {
         .help("Output")
     }
 }
-
-// MARK: - Shared pieces
 
 struct ArtworkView: View {
     let artwork: Artwork?
@@ -551,7 +528,6 @@ struct ArtworkView: View {
     }
 }
 
-/// The playing app's icon, badged on the artwork.
 private struct AppBadge: View {
     let bundleID: String?
 
@@ -579,7 +555,6 @@ private enum AppIcons {
         return icon
     }
 
-    /// The app's name as Finder shows it, such as "Music".
     static func name(for bundleID: String) -> String? {
         if let name = names[bundleID] { return name }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
@@ -590,7 +565,6 @@ private enum AppIcons {
 }
 
 extension TimeInterval {
-    /// The time as a player shows it: "3:07", or "1:02:03" from an hour up.
     var clock: String {
         let total = Int(max(self, 0))
         let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
@@ -603,7 +577,6 @@ extension SongColor {
 }
 
 private extension Track {
-    /// The song color, or white when the user turned matching off or the artwork has no color.
     func tint(matching matchSongColor: Bool) -> Color {
         guard matchSongColor, let tint = artwork?.tint else { return .white }
         return tint.color

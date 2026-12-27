@@ -1,20 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The Now Playing card on the lock screen, white on a dark translucent card: the artwork with a glow in the
-/// song color, the title and artist, the current lyric line, the progress with times, and the transport buttons.
-/// It draws from its inputs alone, so `ImageRenderer` draws it the same as its panel does.
 struct LockScreenCard: View {
     enum Control {
         case previous, playPause, next
     }
 
     let playback: Playback
-    /// The song's synced lyrics, or nil to leave the lyric line out.
     let lyrics: SyncedLyrics?
-    /// Multiplies every size: `CardGeometry.scale`.
     let scale: CGFloat
-    /// Blurs what lies behind the window. Off for `ImageRenderer`, which cannot draw AppKit views.
     var blursBackdrop = true
     let perform: (Control) -> Void
 
@@ -63,7 +57,6 @@ struct LockScreenCard: View {
         }
     }
 
-    /// Shrinks a little while paused. The glow dims with it.
     private func artwork(_ track: Track) -> some View {
         let side = pt(56)
         let glow = track.artwork.map(\.tint.color)
@@ -100,7 +93,6 @@ struct LockScreenCard: View {
         }
     }
 
-    /// A music note stands in during instrumental breaks and before the first line.
     private func lyricLine(_ line: SyncedLyrics.Line?) -> some View {
         ZStack(alignment: .leading) {
             Group {
@@ -135,7 +127,6 @@ struct LockScreenCard: View {
             HStack {
                 Text(Self.clock(position))
                 Spacer()
-                // Rounded up, so the two times add up to the song's length.
                 Text("-" + Self.clock((duration - position).rounded(.up)))
             }
             .font(.system(size: pt(10.5), weight: .medium).monospacedDigit())
@@ -182,8 +173,6 @@ private struct PressFeedback: ButtonStyle {
     }
 }
 
-/// What lies behind the window, blurred by the window server. NSVisualEffectView limits its material to
-/// `maskImage`, so the mask carries the card's continuous corners.
 private struct BackdropBlur: NSViewRepresentable {
     let cornerRadius: CGFloat
 
@@ -200,9 +189,7 @@ private struct BackdropBlur: NSViewRepresentable {
         view.maskImage = Self.mask(cornerRadius: cornerRadius)
     }
 
-    /// A stretchable rounded rectangle: the corners stay fixed and the one-point middle stretches.
     private static func mask(cornerRadius radius: CGFloat) -> NSImage {
-        // A continuous corner reaches about 1.53 radii along each edge.
         let corner = (radius * 1.6).rounded(.up)
         let side = corner * 2 + 1
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in

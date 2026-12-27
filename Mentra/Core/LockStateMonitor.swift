@@ -1,13 +1,10 @@
 import AppKit
 import Observation
 
-/// Whether the user's session is locked and whether the displays are asleep. One source of truth for
-/// every feature that behaves differently on the lock screen.
 @MainActor
 @Observable
 final class LockStateMonitor {
     private(set) var isLocked = false
-    /// When the current lock began, or nil while unlocked.
     private(set) var lockedSince: Date?
     private(set) var isDisplayAsleep = false
 
@@ -28,7 +25,6 @@ final class LockStateMonitor {
         }
         observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.refresh() }
         refresh()
-        // A missed unlock notification would leave lock-screen windows up, so check every second while locked.
         Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -38,8 +34,6 @@ final class LockStateMonitor {
         }
     }
 
-    /// The window server's own flag is the truth; the notifications only say when to look.
-    /// It can lag the lock notification slightly, so look once more shortly after.
     private func refresh() {
         apply(Self.sessionIsLocked())
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in

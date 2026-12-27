@@ -1,12 +1,8 @@
 import CoreGraphics
 import IOKit.pwr_mgt
 
-/// Posts a `KeystrokePlan` at the HID level. That path reaches the lock screen's password field, which turns
-/// on secure input, and it needs Accessibility access.
 @MainActor
 enum KeystrokeTyper {
-    /// Posts `steps` in order. Before every step that is not a pause it asks `isLocked`, and stops at once
-    /// when the answer is no or the task is cancelled. Returns whether every step went out.
     static func post(_ steps: [KeyStep], whileLocked isLocked: () -> Bool) async -> Bool {
         let source = CGEventSource(stateID: .hidSystemState)
         var activity: IOPMAssertionID = 0

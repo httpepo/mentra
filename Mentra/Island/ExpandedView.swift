@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The open island: a header row beside the notch, then the current page.
-/// Swipe left or right with two fingers (handled by the window controller) to change page.
 struct ExpandedView: View {
     let model: IslandModel
     let page: IslandPage
@@ -50,8 +48,6 @@ struct ExpandedView: View {
     }
 }
 
-/// Shows an overlay inside the open island's header, so a volume key press while it is open
-/// does not collapse the panel.
 struct InlineOverlayBadge: View {
     let payload: any OverlayPayload
 

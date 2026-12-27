@@ -1,16 +1,12 @@
 import Foundation
 
-/// Sends commands to the system Now Playing app. Unlike reading the Now Playing state, this works from
-/// Mentra's own process.
 enum MediaRemote {
-    /// A transport command, which every Now Playing app takes.
     enum Command: UInt32 {
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5
     }
 
-    /// A queue command, which only an app that publishes its queue takes. `send(_:current:)` builds them.
     private enum QueueCommandCode: UInt32 {
         case removeFromPlaybackQueue = 129
         case reorderPlaybackQueue = 130
@@ -30,16 +26,12 @@ enum MediaRemote {
         case off = 1, one, all
     }
 
-    /// An option of a command, named by the string constant MediaRemote exports for it.
     enum Option: String {
-        /// The queue item to play, remove or move.
         case contentItemID = "kMRMediaRemoteOptionContentItemID"
-        /// The queue item that a moved item goes after.
         case insertAfterContentItemID = "kMRMediaRemoteOptionInsertAfterContentItemID"
         case repeatMode = "kMRMediaRemoteOptionRepeatMode"
         case shuffleMode = "kMRMediaRemoteOptionShuffleMode"
 
-        /// The constant's value, or nil when this macOS does not export it.
         fileprivate var key: String? {
             MediaRemote.framework.flatMap { dlsym($0, rawValue) }.map { $0.load(as: CFString.self) as String }
         }
@@ -58,7 +50,6 @@ enum MediaRemote {
         _ = send(command.rawValue)
     }
 
-    /// Returns false when this macOS lacks the function or a key of `options`, so nothing was sent.
     private static func send(_ code: UInt32, options: [Option: Any] = [:]) -> Bool {
         var dictionary: [String: Any] = [:]
         for (option, value) in options {
@@ -70,8 +61,6 @@ enum MediaRemote {
         return true
     }
 
-    /// Asks the Now Playing app to play, remove or move a song in its queue. A move to the top of Up Next goes
-    /// after `current`, the playing song's item. Returns false when nothing was sent.
     @discardableResult
     static func send(_ command: QueueCommand, current: QueueItemID?) -> Bool {
         switch command {

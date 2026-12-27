@@ -1,11 +1,6 @@
 import Foundation
 
 extension FileHandle {
-    /// The newline-separated lines read from this handle, until end of file.
-    ///
-    /// Read child-process output through this instead of `FileHandle.bytes`. That API serves every handle
-    /// in the app from one reader, so a quiet long-lived pipe read through it (the Now Playing bridge, the
-    /// Focus log stream) holds up every other read. A readability handler reads each handle on its own.
     func lines() -> AsyncStream<Data> {
         let (lines, continuation) = AsyncStream.makeStream(of: Data.self)
         var pending = Data()

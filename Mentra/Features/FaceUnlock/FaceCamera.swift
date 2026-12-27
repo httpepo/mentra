@@ -1,7 +1,5 @@
 import AVFoundation
 
-/// The camera, on only between `start()` and `stop()`. It reads at most 12 frames a second with the
-/// analyzer, on its own queue, and delivers the readings through `readings`, which ends on `stop()`.
 final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     enum StartError: Error {
         case notAllowed
@@ -18,7 +16,6 @@ final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private let continuation: AsyncStream<FrameReading>.Continuation
     private let analyzer: FaceAnalyzer
     private let queue = DispatchQueue(label: "app.mentra.faceunlock.camera")
-    /// Read and written on `queue` only.
     private var lastFrame = CMTime.invalid
     private var isRunning = false
 
@@ -52,7 +49,6 @@ final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         }
     }
 
-    /// Turns the camera off and ends `readings`. Safe to call more than once.
     func stop() {
         continuation.finish()
         queue.async {

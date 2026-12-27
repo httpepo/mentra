@@ -1,9 +1,5 @@
 import AppKit
 
-/// Shows volume and brightness changes in the notch.
-/// With Accessibility access and "Replace System HUD" on, a media key tap takes over the volume and
-/// brightness keys, so macOS shows no HUD of its own. In passive mode, without the tap, the service
-/// still shows every change of the output volume, and the system HUD appears too.
 @MainActor
 final class HUDService {
     private let overlays: OverlayCenter
@@ -11,9 +7,7 @@ final class HUDService {
     private var volumeObserver: OutputVolumeObserver?
     private var accessibilityObserver: AccessibilityListObserver?
     private var notificationObservers: [NSObjectProtocol] = []
-    /// Volume reports before this instant are echoes of Mentra's own writes, or a new output device settling in.
     private var quietUntil = ContinuousClock.now
-    /// The brightness a running ramp ends at. Presses during the ramp step on from there.
     private var brightnessRamp: (target: Float, task: Task<Void, Never>)?
     private lazy var feedbackSound = NSSound(
         contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff",
@@ -36,7 +30,6 @@ final class HUDService {
         updateTap()
     }
 
-    /// Runs the tap exactly while the user wants it and macOS allows it. Safe to call at any time.
     private func updateTap() {
         guard Prefs.get(Prefs.replaceSystemHUD), AXIsProcessTrusted() else {
             tap = nil
@@ -59,9 +52,6 @@ final class HUDService {
         }
     }
 
-    // MARK: Volume
-
-    /// Moves the volume one step and shows it, as a volume key does.
     func stepVolume(_ direction: StepDirection) {
         changeVolume(direction == .up ? .up : .down, fine: false)
     }
@@ -80,14 +70,11 @@ final class HUDService {
         }
     }
 
-    /// The user's "Play feedback when volume is changed" setting in Sound settings.
     private static var playsFeedback: Bool { UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback") }
 
     private func volumeChanged(_ change: OutputVolumeObserver.Change) {
         switch change {
         case .device:
-            // A new device reports its volume as it connects. That is not a change the user made,
-            // and showing it would cover the System feature's AirPods overlay.
             quietUntil = max(quietUntil, .now + .seconds(1.5))
         case .volume:
             guard ContinuousClock.now >= quietUntil, let device = OutputVolume.defaultDevice(),
@@ -95,8 +82,6 @@ final class HUDService {
             overlays.post(.volume(VolumeEvent(state)))
         }
     }
-
-    // MARK: Brightness
 
     private func changeBrightness(_ direction: StepDirection, fine: Bool) {
         let display = DisplayBrightness.keyDisplay
@@ -110,7 +95,6 @@ final class HUDService {
         overlays.post(.brightness(BrightnessEvent(level: Double(target))))
     }
 
-    /// Eases the brightness to `target` over about a tenth of a second instead of jumping there.
     private static func ramp(_ display: CGDirectDisplayID, from start: Float, to target: Float) async {
         let frames = 8
         for frame in 1...frames {
@@ -125,9 +109,6 @@ final class HUDService {
 }
 
 extension MediaKey {
-    /// Whether Mentra carries out this key right now. Otherwise the key goes to macOS, which shows its own HUD:
-    /// when the output has no volume Mentra can set, the display has no brightness control, or the user
-    /// switched this overlay off. Runs on the tap's thread.
     var isHandledByMentra: Bool {
         switch self {
         case .volume(let action):
@@ -140,10 +121,6 @@ extension MediaKey {
     }
 }
 
-/// Calls `action` on the main thread when macOS announces a change to the apps allowed to use
-/// Accessibility, and again a second later in case `AXIsProcessTrusted` has not caught up yet.
-/// It asks for immediate delivery: AppKit holds distributed notifications back while the app is
-/// inactive, which a menu bar app nearly always is.
 private final class AccessibilityListObserver: NSObject {
     private let action: @MainActor () -> Void
 

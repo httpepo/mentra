@@ -2,28 +2,21 @@ import Accelerate
 import CoreAudio
 import os
 
-/// Where the renderer reads the tap and writes the processed pair, in channels counted across buffers.
 struct EQIOLayout: Equatable {
-    /// The first input buffer that belongs to the tap. Buffers before it carry the output device's own inputs.
     var tapFirstBuffer = 0
-    /// The output channels that get left and right. Equal for a mono output, which gets their average.
     var left = 0
     var right = 1
 }
 
-/// Owns the memory the equalizer uses on the audio thread. Create it, hand `core` to the IO proc, and keep this
-/// object alive until the IO proc is destroyed.
 final class EQRenderer {
     let sampleRate: Double
     let core: EQRenderCore
 
-    /// Starts with `coefficients`, an `EQChain.packed` layout.
     init(sampleRate: Double, coefficients: [Double]) {
         self.sampleRate = sampleRate
         core = EQRenderCore(sampleRate: sampleRate, coefficients: coefficients)
     }
 
-    /// Hands new coefficients (an `EQChain.packed` layout) to the audio thread, which crossfades to them.
     func post(_ coefficients: [Double]) {
         core.post(coefficients)
     }
@@ -33,59 +26,37 @@ final class EQRenderer {
     }
 }
 
-/// The audio thread's view of an `EQRenderer`: raw pointers and constants only, so rendering never allocates,
-/// never touches a reference count, never calls Objective-C, and never waits on a lock.
-///
-/// Per channel, six biquads run in double precision (vDSP_deq22D keeps each section's last two outputs at the
-/// head of its buffer), then the preamp. New coefficients arrive through a try-lock mailbox and replace the old
-/// ones through a crossfade, both chains running side by side for `fadeLength` samples. A lookahead peak limiter
-/// then holds every sample under `ceiling`. The output lags the tap by `latency` samples.
 struct EQRenderCore {
     static let maxChunk = 512
     static let sectionCount = EQBand.allCases.count
     static let coefficientCount = EQChain.packedCount
 
     let sampleRate: Double
-    /// The limiter looks this many samples ahead, which is also how long its gain takes to come down.
     let lookahead: Int
-    /// Samples over which a new curve crossfades in, and over which the output fades in at start.
     let fadeLength: Int
-    /// The limiter's ceiling as a linear amplitude, just under full scale.
     let ceiling: Double
-    /// How far the limiter's gain moves back toward 1 per sample once a peak has passed.
     let release: Double
 
     var latency: Int { lookahead - 1 }
 
     private let state: UnsafeMutablePointer<RenderState>
     private let lock: UnsafeMutablePointer<os_unfair_lock>
-    /// Written by `post` under `lock`; read by the audio thread when it holds `lock`.
     private let mailSequence: UnsafeMutablePointer<UInt64>
     private let mail: UnsafeMutablePointer<Double>
 
     private let memory: UnsafeMutablePointer<Double>
-    /// Two coefficient sets: the active chain's and the one it crossfades to.
     private let coefficients: UnsafeMutablePointer<Double>
-    /// Each section's last two outputs, per chain and channel.
     private let histories: UnsafeMutablePointer<Double>
-    /// Per channel: the last two input samples, then the chunk.
     private let inputs: UnsafeMutablePointer<Double>
-    /// Per channel and section: the section's last two outputs, then its output for the chunk.
     private let stages: UnsafeMutablePointer<Double>
-    /// Per chain and channel: the chain's output for the chunk, preamp applied.
     private let chainOutputs: UnsafeMutablePointer<Double>
-    /// Per channel: the last `latency` mixed samples, then the chunk.
     private let delays: UnsafeMutablePointer<Double>
-    /// Per channel: the finished chunk.
     private let results: UnsafeMutablePointer<Double>
-    /// The last `latency` frame peaks, then the chunk's.
     private let peaks: UnsafeMutablePointer<Double>
     private let held: UnsafeMutablePointer<Double>
     private let required: UnsafeMutablePointer<Double>
-    /// The last `latency` envelope values, then the chunk's.
     private let envelopes: UnsafeMutablePointer<Double>
     private let gains: UnsafeMutablePointer<Double>
-    /// `lookahead` copies of 1 / lookahead, which averages the envelope over the window.
     private let kernel: UnsafeMutablePointer<Double>
     private let ramp: UnsafeMutablePointer<Double>
     private let scratch: UnsafeMutablePointer<Double>
@@ -168,7 +139,6 @@ struct EQRenderCore {
         mailSequence.deallocate()
     }
 
-    /// Any thread but the audio thread. Holds the lock only to copy the numbers.
     func post(_ values: [Double]) {
         precondition(values.count == Self.coefficientCount, "Expected an EQChain.packed layout")
         os_unfair_lock_lock(lock)
@@ -177,11 +147,6 @@ struct EQRenderCore {
         os_unfair_lock_unlock(lock)
     }
 
-    // MARK: Audio thread
-
-    /// The IO proc's body. Reads the tap's first two channels from `input`, writes the processed pair to `output`,
-    /// and silences every other output channel. When the buffers disagree on length it processes the shorter and
-    /// leaves the rest of the output silent; a missing buffer or channel means silence.
     func render(_ input: UnsafePointer<AudioBufferList>?, _ output: UnsafeMutablePointer<AudioBufferList>?,
                 layout: EQIOLayout) {
         guard let output else { return }
@@ -250,8 +215,6 @@ struct EQRenderCore {
         vDSP_vsmulD(source + 2, 1, &preamp, chainOutput(chain, channel), 1, vDSP_Length(count))
     }
 
-    /// Picks up posted coefficients between crossfades. The new chain starts from the old chain's state, so its
-    /// first samples continue the waveform instead of ringing up from silence.
     private func takeNewCoefficients() {
         guard state.pointee.fadePosition >= fadeLength, os_unfair_lock_trylock(lock) else { return }
         let sequence = mailSequence.pointee
@@ -266,7 +229,6 @@ struct EQRenderCore {
         os_unfair_lock_unlock(lock)
     }
 
-    /// Blends the active chain's output into the new chain's, in place in the active chain's buffers.
     private func crossfade(count: Int) {
         let n = vDSP_Length(count)
         let from = state.pointee.active
@@ -285,8 +247,6 @@ struct EQRenderCore {
         }
     }
 
-    /// Holds both channels under the ceiling. The gain falls over the lookahead window before a peak leaves the
-    /// delay line, and rises back over `release`.
     private func limit(_ left: UnsafeMutablePointer<Double>, _ right: UnsafeMutablePointer<Double>, count: Int) {
         let n = vDSP_Length(count)
         let history = latency
@@ -329,7 +289,6 @@ struct EQRenderCore {
         envelopes.update(from: envelopes + count, count: history)
     }
 
-    /// Pushes `source` through the channel's delay line and applies the limiter's gains on the way out.
     private func delay(_ source: UnsafeMutablePointer<Double>, channel: Int, count: Int) {
         let line = delays + channel * windowLength
         (line + latency).update(from: source, count: count)
@@ -350,13 +309,11 @@ struct EQRenderCore {
         }
     }
 
-    /// Clears every filter's memory after a non-finite sample, so one bad buffer cannot silence the rest.
     private func resetFilters() {
         histories.update(repeating: 0, count: 2 * historiesPerChain)
         inputs.update(repeating: 0, count: 2 * stageLength)
     }
 
-    /// `ramp[i]` = (start + i + 1) / length, clipped to 1.
     private func fillRamp(from start: Int, length: Int, count: Int) {
         var first = Double(start + 1) / Double(length)
         var step = 1 / Double(length)
@@ -371,7 +328,6 @@ struct EQRenderCore {
     }
     private func result(_ channel: Int) -> UnsafeMutablePointer<Double> { results + channel * Self.maxChunk }
 
-    /// One channel of an AudioBufferList: where its first sample is, the step between samples, and its length.
     private struct Channel {
         let samples: UnsafeMutablePointer<Float>
         let stride: Int
@@ -382,7 +338,6 @@ struct EQRenderCore {
         }
     }
 
-    /// Channel `index` counted from buffer `firstBuffer`, across interleaved and non-interleaved buffers alike.
     private static func channel(_ index: Int, of list: UnsafeMutableAudioBufferListPointer,
                                 from firstBuffer: Int) -> Channel? {
         var remaining = index
@@ -402,28 +357,21 @@ struct EQRenderCore {
         return nil
     }
 
-    /// `environment` with denormals flushed to zero, which keeps decaying filter tails from slowing the CPU.
     private static func flushingDenormals(_ environment: fenv_t) -> fenv_t {
         var environment = environment
         #if arch(arm64)
-        environment.__fpcr |= 0x0100_0000 // FZ
+        environment.__fpcr |= 0x0100_0000
         #elseif arch(x86_64)
-        environment.__mxcsr |= 0x8040 // FTZ and DAZ
+        environment.__mxcsr |= 0x8040
         #endif
         return environment
     }
 }
 
-/// The renderer's own mutable state. Only the audio thread touches it after creation.
 private struct RenderState {
-    /// Which coefficient set plays: 0 or 1.
     var active = 0
-    /// Samples into the current crossfade; equal to the fade length when none is running.
     var fadePosition: Int
-    /// Samples into the fade-in at start.
     var startPosition = 0
-    /// The limiter's release envelope after the last sample.
     var envelope = 1.0
-    /// The last mailbox sequence taken.
     var seenSequence: UInt64 = 0
 }

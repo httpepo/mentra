@@ -1,6 +1,5 @@
 import Foundation
 
-/// Which app the island follows.
 enum MusicSource: String, PrefValue, CaseIterable, Identifiable {
     case auto, spotify, music
     var id: Self { self }
@@ -13,7 +12,6 @@ enum MusicSource: String, PrefValue, CaseIterable, Identifiable {
         }
     }
 
-    /// The one app this source follows, or nil for whichever app is playing.
     var bundleID: String? {
         switch self {
         case .auto: nil
@@ -26,13 +24,11 @@ enum MusicSource: String, PrefValue, CaseIterable, Identifiable {
         bundleID.map { $0 == track.bundleID } ?? true
     }
 
-    /// Reports from other apps are ignored. A report that nothing is playing always counts.
     func accepts(_ report: Report) -> Bool {
         report.track.map(accepts) ?? true
     }
 }
 
-/// How long a paused song keeps the compact island open.
 enum PauseCollapse: String, PrefValue, CaseIterable, Identifiable {
     case instant, thirtySeconds, oneMinute, fiveMinutes, never
     var id: Self { self }
@@ -47,7 +43,6 @@ enum PauseCollapse: String, PrefValue, CaseIterable, Identifiable {
         }
     }
 
-    /// Nil keeps the island open until playback changes.
     var linger: TimeInterval? {
         switch self {
         case .instant: 0
@@ -77,7 +72,6 @@ extension Prefs {
     static let musicSource = PrefKey("music.source", MusicSource.auto)
     static let collapseOnPause = PrefKey("music.collapseOnPause", PauseCollapse.thirtySeconds)
     static let musicLeftButtons = PrefKey("music.leftButton", LeftButtons.shuffleAndRepeat)
-    /// The app the island opens when it cannot tell which app plays, and from Nothing Playing.
     static let defaultPlayer = PrefKey("music.defaultPlayer", ScriptablePlayer.music)
     static let matchSongColor = PrefKey("music.matchSongColor", true)
     static let showLyrics = PrefKey("music.showLyrics", true)

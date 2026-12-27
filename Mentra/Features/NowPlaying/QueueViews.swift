@@ -1,11 +1,8 @@
 import Combine
 import SwiftUI
 
-/// The playing app's queue, in the place where the Now Playing page otherwise shows the song's name and progress.
 struct QueuePanel: View {
-    /// Nil when the app shares no queue.
     let upNext: UpNext?
-    /// The song that plays, whose app the queue belongs to.
     let track: Track
     let tint: Color
     let perform: (QueueCommand) -> Void
@@ -28,7 +25,6 @@ struct QueuePanel: View {
         }
     }
 
-    /// Why there are no songs to list.
     private var notice: (title: String, detail: String) {
         let app = track.bundleID
             .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
@@ -40,29 +36,18 @@ struct QueuePanel: View {
     }
 }
 
-/// The songs of the queue, one row each. A click selects a song and a second click on it plays it, a drag moves
-/// it, and the button a row shows under the pointer removes it, each as far as the app allows.
-///
-/// The list scrolls its rows under a clip and reads the pointer itself, where a ScrollView and drag and drop
-/// would be the usual way. A ScrollView is an AppKit view, which ImageRenderer leaves blank, so a Debug snapshot
-/// would show no songs. AppKit's drag and drop belongs to the files dropped on the island (see IslandHostingView).
 private struct QueueList: View {
     let upNext: UpNext
     let tint: Color
     let perform: (QueueCommand) -> Void
 
-    /// How far the rows are scrolled, before `QueueLayout` keeps it within the songs there are.
     @State private var scroll: CGFloat = 0
     @State private var selection: QueueItemID?
-    /// Where the pointer is in the viewport, while it is over the list.
     @State private var hover: CGPoint?
     @State private var press: Press?
-    /// True from button down to button up, also when a press ends without its release reaching `press`.
     @GestureState private var isPressing = false
-    /// The last click that selected a song, which a second click on the same song turns into a double click.
     @State private var lastClick: (id: QueueItemID, time: Date)?
 
-    /// How far the pointer moves before a press carries its row along.
     private static let carryDistance: CGFloat = 4
 
     var body: some View {
@@ -82,8 +67,6 @@ private struct QueueList: View {
                         .accessibilityAction { perform(.play(item.id)) }
                         .allowsHitTesting(false)
                         .overlay(alignment: .top) {
-                            // Only the part of the row inside the viewport takes a right click. A clipped view
-                            // is still hit, so a row scrolled out would take clicks meant for what is around the list.
                             if let span = layout.visibleSpan(ofRowAt: top) {
                                 Color.clear
                                     .frame(height: span.upperBound - span.lowerBound)
@@ -141,7 +124,6 @@ private struct QueueList: View {
         }
     }
 
-    /// The row that `press` carries along, if it has moved far enough to lift one that is still in the queue.
     private func carried(by press: Press?, in layout: QueueLayout) -> CarriedRow? {
         guard let press, let pointer = press.carriedTo, upNext.items.contains(where: { $0.id == press.id }) else { return nil }
         let top = min(max(pointer - press.grip, 0), layout.viewportHeight - QueueLayout.rowHeight)
@@ -149,7 +131,6 @@ private struct QueueList: View {
         return CarriedRow(id: press.id, top: top, landing: min(max(landing, 0), layout.count - 1))
     }
 
-    /// The songs in the order the rows show them: the queue's own, with a carried song where it would land.
     private func arrangement(_ carried: CarriedRow?) -> [QueueItem] {
         guard let carried, let from = upNext.items.firstIndex(where: { $0.id == carried.id }) else { return upNext.items }
         var songs = upNext.items
@@ -157,7 +138,6 @@ private struct QueueList: View {
         return songs
     }
 
-    /// The viewport's mask, which clips the rows to it: opaque, fading to clear along an edge that hides more rows.
     private func edgeFades(_ layout: QueueLayout) -> some View {
         let above = min(layout.offset / QueueLayout.fade, 1)
         let below = min((layout.maxOffset - layout.offset) / QueueLayout.fade, 1)
@@ -184,15 +164,10 @@ private struct QueueList: View {
         }
     }
 
-    // MARK: Pointer
-
-    /// One gesture reads the whole press, so a click, a double click and a drag cannot disagree about which
-    /// song they are for, and a click here never reaches the island's own tap, which would close it.
     private func pressGesture(layout: QueueLayout, songs: [QueueItem], hovered: QueueItemID?, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($isPressing) { _, isPressing, _ in isPressing = true }
             .onChanged { value in
-                // The pointer reports no hover while the button is down, so the press keeps `hover` current.
                 hover = layout.row(at: value.location.y) != nil && (0...width).contains(value.location.x) ? value.location : nil
                 if press?.start != value.startLocation {
                     press = nil
@@ -220,8 +195,6 @@ private struct QueueList: View {
             }
     }
 
-    /// A click on a song's remove button removes it. Any other click on a song is remembered, and a second one
-    /// on the same song within the system's double-click time plays it.
     private func click(_ press: Press) {
         if press.isOnRemove {
             lastClick = nil
@@ -241,7 +214,6 @@ private struct QueueList: View {
         if let command = upNext.move(carried.id, to: carried.landing) { perform(command) }
     }
 
-    /// Scrolls toward the edge of the viewport that the pointer holds a carried row against.
     private func scrollTowardHeldEdge(_ layout: QueueLayout, for seconds: TimeInterval) {
         guard isPressing, let pointer = press?.carriedTo else { return }
         let reach = QueueLayout.rowHeight / 2
@@ -252,17 +224,12 @@ private struct QueueList: View {
     }
 }
 
-/// Where the queue's rows are: `count` rows of one height behind a viewport a few rows tall, scrolled down by
-/// `offset`.
 private struct QueueLayout {
     static let rowHeight: CGFloat = 26
-    /// The height over which the rows fade out along an edge that hides more of them.
     static let fade: CGFloat = 12
-    /// The viewport of a long queue: four rows and the faded edge of a fifth, which shows that there are more.
     static let tallestViewport: CGFloat = 4 * rowHeight + fade
 
     let count: Int
-    /// How far the rows are scrolled, kept within the rows there are.
     let offset: CGFloat
 
     init(count: Int, scroll: CGFloat) {
@@ -273,18 +240,14 @@ private struct QueueLayout {
     var viewportHeight: CGFloat { min(CGFloat(count) * Self.rowHeight, Self.tallestViewport) }
     var maxOffset: CGFloat { CGFloat(count) * Self.rowHeight - viewportHeight }
 
-    /// The top edge of row `index`, below the top of all the rows.
     func top(ofRow index: Int) -> CGFloat { CGFloat(index) * Self.rowHeight }
 
-    /// The row `y` points below the viewport's top, or nil when no row is there.
     func row(at y: CGFloat) -> Int? {
         guard y >= 0, y < viewportHeight else { return nil }
         let row = Int((y + offset) / Self.rowHeight)
         return row < count ? row : nil
     }
 
-    /// The part of a row the viewport shows, as distances below the row's own top edge, for a row whose top edge
-    /// is `top` points below the top of all the rows. Nil when the row is scrolled out of the viewport.
     func visibleSpan(ofRowAt top: CGFloat) -> ClosedRange<CGFloat>? {
         let from = max(offset - top, 0)
         let to = min(offset + viewportHeight - top, Self.rowHeight)
@@ -292,26 +255,17 @@ private struct QueueLayout {
     }
 }
 
-/// One press of the mouse button on the list, from down to up.
 private struct Press {
-    /// Where the button went down, which tells this press from the one before it.
     let start: CGPoint
-    /// The song under the pointer then.
     let id: QueueItemID
-    /// True when the button went down on that song's remove button.
     let isOnRemove: Bool
-    /// How far below the row's top edge the pointer took hold of it.
     let grip: CGFloat
-    /// How far below the viewport's top the pointer is, once it has moved far enough to carry the row along.
     var carriedTo: CGFloat?
 }
 
-/// A song on its way to a new place in the queue.
 private struct CarriedRow {
     let id: QueueItemID
-    /// The row's top edge below the viewport's top, as it follows the pointer.
     let top: CGFloat
-    /// The place in the queue the song takes if it is dropped now.
     let landing: Int
 }
 
@@ -321,12 +275,9 @@ private struct QueueRow: View {
     let isSelected: Bool
     let isHovered: Bool
     let isCarried: Bool
-    /// Shows the remove button where the duration is.
     let showsRemove: Bool
 
-    /// How much of a row's trailing end is its remove button, for a click.
     static let removeWidth: CGFloat = 30
-    /// One width for the duration and for the remove button, so the names do not shift when one replaces the other.
     private static let trailingWidth: CGFloat = 44
 
     var body: some View {
@@ -369,7 +320,6 @@ private struct QueueRow: View {
         .animation(.snappy(duration: 0.15), value: isCarried)
     }
 
-    /// A carried row is opaque, so the rows it passes over do not show through it.
     private var fill: Color {
         if isCarried { return Color(white: 0.24) }
         if isSelected { return tint.opacity(0.24) }
@@ -377,13 +327,10 @@ private struct QueueRow: View {
     }
 }
 
-/// How far each turn of the scroll wheel in one of Mentra's windows moves what is under the pointer, in points
-/// (positive moves it down). SwiftUI has no scroll-wheel gesture, so this follows the events themselves.
 private enum ScrollWheel {
     static let travel: AnyPublisher<CGFloat, Never> = {
         let travel = PassthroughSubject<CGFloat, Never>()
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            // A trackpad reports points. A mouse wheel reports lines, and a line moves the list by one row.
             travel.send(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY
                                                         : event.scrollingDeltaY * QueueLayout.rowHeight)
             return event

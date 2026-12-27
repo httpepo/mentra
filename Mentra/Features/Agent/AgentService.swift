@@ -5,17 +5,14 @@ import notify
 import os
 
 extension Prefs {
-    /// The user turned on Claude Code in the Agents pane, which installed Mentra's hook.
     static let agentClaudeCode = PrefKey("agent.claudeCode", false)
     static let agentShowFinished = PrefKey("agent.showFinished", true)
 }
 
-/// Follows Claude Code sessions through their hook events and owns Mentra's hook in Claude Code's settings.
 @MainActor
 @Observable
 final class AgentService {
     private(set) var board = AgentBoard()
-    /// What the Agents pane shows about the hook. Refreshed when the pane appears and after each change.
     private(set) var hookStatus = ClaudeHookStatus.off
 
     @ObservationIgnored private let inbox: AgentInbox
@@ -29,13 +26,10 @@ final class AgentService {
         self.settings = settings
     }
 
-    /// Non-nil while an agent session should hold the compact island open.
     var activity: ActivityCandidate? { board.activity }
 
-    /// True when there is at least one session worth listing on the Agents page.
     var hasSessions: Bool { !sessions(includingResting: Prefs.get(Prefs.agentShowFinished)).isEmpty }
 
-    /// The session the compact island stands for.
     var lead: AgentSession? { board.lead }
 
     var isClaudeCodeEnabled: Bool { Prefs.get(Prefs.agentClaudeCode) }
@@ -63,7 +57,6 @@ final class AgentService {
             openInbox()
             drain()
         }
-        // A safety net for missed notifications, and the clock that expires quiet sessions.
         Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
@@ -77,10 +70,6 @@ final class AgentService {
         }
     }
 
-    // MARK: Claude Code hook
-
-    /// Turns Claude Code on or off: installs Mentra's hook in ~/.claude/settings.json, or removes exactly its own entries.
-    /// The only path that changes the hook, so Mentra never installs it behind the user's back.
     func setClaudeCode(_ enabled: Bool) {
         do {
             if enabled {
@@ -101,7 +90,6 @@ final class AgentService {
         }
     }
 
-    /// Removes hook entries left in settings.json while Claude Code is off, as after Reset All Settings.
     func removeLeftoverHook() {
         do {
             try settings.uninstall()
@@ -119,9 +107,6 @@ final class AgentService {
         )
     }
 
-    // MARK: Sessions
-
-    /// Brings the app the session runs in to the front. Launch Services activates it; Mentra sends no Apple Events.
     func bringToFront(_ session: AgentSession) {
         guard let bundleID = session.terminal.bundleID,
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
@@ -153,7 +138,6 @@ final class AgentService {
 }
 
 extension AgentInbox {
-    /// ~/Library/Application Support/Mentra/agent
     static var user: AgentInbox {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return AgentInbox(directory: support.appendingPathComponent("Mentra/agent", isDirectory: true))
@@ -161,7 +145,6 @@ extension AgentInbox {
 }
 
 extension ClaudeSettings {
-    /// ~/.claude
     static var user: ClaudeSettings {
         ClaudeSettings(directory: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true))
     }
@@ -169,7 +152,6 @@ extension ClaudeSettings {
 
 #if DEBUG
 extension AgentService {
-    /// Debug builds only: applies events as if Claude Code's hooks had fired, without touching Claude Code.
     func preview(_ events: [AgentEvent]) {
         var next = board
         for event in events { next.apply(event) }

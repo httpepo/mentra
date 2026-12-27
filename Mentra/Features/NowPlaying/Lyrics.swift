@@ -1,21 +1,15 @@
 import Foundation
 
-/// Lyrics timed line by line, parsed from LRC.
 struct SyncedLyrics: Equatable {
     struct Line: Equatable {
-        /// Seconds into the song, with the file's [offset:] applied.
         var time: TimeInterval
-        /// Empty for an instrumental break.
         var text: String
     }
 
-    /// Sorted by time.
     let lines: [Line]
 
-    /// How far ahead of the playback position a line shows, so it appears as the singer reaches it.
     static let lead: TimeInterval = 0.15
 
-    /// Parses LRC text. Nil when it has no timed line.
     init?(lrc: String) {
         var lines: [Line] = []
         var offset: TimeInterval = 0
@@ -27,7 +21,6 @@ struct SyncedLyrics: Equatable {
                 if let time = Self.time(fromTag: tag) {
                     times.append(time)
                 } else if tag.lowercased().hasPrefix("offset:"), let milliseconds = Double(tag.dropFirst(7).trimmingCharacters(in: .whitespaces)) {
-                    // A positive offset shows the lyrics sooner.
                     offset = milliseconds / 1000
                 }
                 rest = rest[rest.index(after: close)...]
@@ -39,8 +32,6 @@ struct SyncedLyrics: Equatable {
         self.lines = lines.map { Line(time: $0.time - offset, text: $0.text) }.sorted { $0.time < $1.time }
     }
 
-    /// The line being sung at `position`: the last one that starts at or before `position + lead`.
-    /// Nil before the first line.
     func line(at position: TimeInterval) -> Line? {
         let target = position + Self.lead
         var low = 0
@@ -52,7 +43,6 @@ struct SyncedLyrics: Equatable {
         return low > 0 ? lines[low - 1] : nil
     }
 
-    /// Reads "mm:ss", "mm:ss.xx" or "mm:ss:xx". Other tags, such as [ar:Artist], give nil.
     private static func time(fromTag tag: Substring) -> TimeInterval? {
         let parts = tag.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 2 || parts.count == 3,
@@ -67,21 +57,17 @@ struct SyncedLyrics: Equatable {
     }
 }
 
-/// The result of looking a song up, cached for the session.
 enum LyricsLookup: Equatable {
     case found(SyncedLyrics)
     case notFound
 }
 
-/// Looks up synced lyrics on LRCLIB (lrclib.net).
 enum LRCLIB {
     private struct Record: Decodable {
         var duration: Double?
         var syncedLyrics: String?
     }
 
-    /// Asks for the exact song first, then searches by title and artist. Throws when LRCLIB cannot be reached,
-    /// so a failed lookup is not cached as "no lyrics".
     static func lookUp(_ song: SongKey) async throws -> LyricsLookup {
         var exact = [URLQueryItem(name: "track_name", value: song.title),
                      URLQueryItem(name: "artist_name", value: song.artist),
@@ -94,7 +80,6 @@ enum LRCLIB {
 
         let search = [URLQueryItem(name: "track_name", value: song.title), URLQueryItem(name: "artist_name", value: song.artist)]
         let records: [Record] = try await fetch("search", search) ?? []
-        // A recording of another length would show every line at the wrong moment.
         let candidates = records.filter { record in
             guard record.syncedLyrics != nil else { return false }
             guard song.duration > 0, let duration = record.duration else { return true }
@@ -107,7 +92,6 @@ enum LRCLIB {
         return .found(lyrics)
     }
 
-    /// Nil on 404, which LRCLIB answers when it has no such song.
     private static func fetch<Value: Decodable>(_ endpoint: String, _ query: [URLQueryItem]) async throws -> Value? {
         var components = URLComponents(string: "https://lrclib.net/api/\(endpoint)")!
         components.queryItems = query

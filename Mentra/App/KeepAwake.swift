@@ -1,6 +1,5 @@
 import IOKit.pwr_mgt
 
-/// Holds a power assertion that stops the display from sleeping while "Keep Display Awake" is on.
 @MainActor
 final class KeepAwake {
     private var assertion: IOPMAssertionID = 0

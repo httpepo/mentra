@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 
-/// Owns every service and the shared overlay slot. One per app, shared by all island windows.
 @MainActor
 @Observable
 final class Hub {
@@ -54,7 +53,6 @@ final class Hub {
         system.start()
     }
 
-    /// The live activity the compact island shows, if any.
     var primaryActivity: LiveActivity? {
         LiveActivity.primary(among: [nowPlaying.activity, agent.activity, calendar.activity].compactMap { $0 })
     }

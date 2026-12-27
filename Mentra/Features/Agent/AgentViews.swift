@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 private extension Color {
-    /// The agent's warm orange.
     static let agent = Color(red: 0.97, green: 0.56, blue: 0.29)
 }
 
@@ -12,8 +11,6 @@ private extension [LayerLoop] {
     static let pulse = [LayerLoop(keyPath: "opacity", values: [1, 0.3, 1], period: 2)]
 }
 
-/// The compact island while an agent works: its glyph on the left, and on the right how long the turn has run,
-/// or a raised hand when the agent is waiting on you.
 struct AgentCompactView: View {
     let service: AgentService
     let metrics: NotchMetrics
@@ -40,7 +37,6 @@ struct AgentCompactView: View {
     }
 }
 
-/// The Agents page of the open island: one row per session. Clicking a row brings its terminal app forward.
 struct AgentPage: View {
     let service: AgentService
     @AppStorage(Prefs.agentShowFinished) private var showFinished: Bool
@@ -61,8 +57,6 @@ struct AgentPage: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // Two-line rows while they fit, then one-line rows, then the first few and a count of the rest.
-            // A plain stack rather than a ScrollView, which is AppKit-backed and blank in ImageRenderer snapshots.
             ViewThatFits(in: .vertical) {
                 rows(sessions, dense: false)
                 rows(sessions, dense: true)
@@ -90,7 +84,6 @@ struct AgentPage: View {
 
 private struct AgentSessionRow: View {
     let session: AgentSession
-    /// One line instead of two, when many sessions share the page.
     let dense: Bool
     let bringToFront: () -> Void
     @State private var isHovering = false
@@ -121,7 +114,6 @@ private struct AgentSessionRow: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The app the session was launched from, such as Terminal.
     private var appName: String? {
         session.terminal.bundleID
             .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
@@ -169,7 +161,6 @@ private struct AgentSessionRow: View {
     }
 }
 
-/// The agent's mark: an orange sparkle that breathes while the agent works.
 private struct AgentGlyph: View {
     var isWorking: Bool
     var size: CGFloat = 14
@@ -182,7 +173,6 @@ private struct AgentGlyph: View {
     }
 }
 
-/// The "needs you" mark: a raised hand that pulses until the agent can go on.
 private struct NeedsYouMark: View {
     var size: CGFloat
 

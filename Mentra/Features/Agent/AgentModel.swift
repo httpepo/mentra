@@ -1,54 +1,36 @@
 import Foundation
 
-/// Where a session runs: its terminal device and the app that hosts the terminal.
 struct AgentTerminal: Equatable {
-    /// The controlling terminal, such as "ttys003", or nil when the agent runs without one.
     var tty: String?
-    /// The bundle identifier of the app the agent was launched from, such as "com.apple.Terminal".
     var bundleID: String?
 }
 
-/// One hook event from a Claude Code session, parsed from the file the hook script wrote.
 struct AgentEvent: Equatable {
     enum Kind: Equatable {
-        /// UserPromptSubmit: the user sent a prompt, which starts a turn.
         case promptSubmitted
-        /// PreToolUse.
         case toolStarted(ToolUse)
-        /// PostToolUse.
         case toolFinished
-        /// Notification.
         case notification(NotificationKind, message: String)
-        /// PreCompact.
         case compactionStarted(manual: Bool)
-        /// SessionStart. After a compaction the session starts again from the summary.
         case sessionStarted(afterCompaction: Bool)
-        /// SubagentStop.
         case subagentStopped
-        /// Stop: Claude finished its turn.
         case stopped
-        /// SessionEnd.
         case sessionEnded
     }
 
     enum NotificationKind: Equatable {
-        /// Claude needs the user to approve a tool or answer a request before it can go on.
         case request
-        /// Claude finished a while ago and is still waiting for a reply.
         case idle
-        /// Anything else, such as a sign-in confirmation.
         case other
     }
 
     var sessionID: String
-    /// When the hook fired.
     var time: Date
     var cwd: String?
     var terminal: AgentTerminal
     var kind: Kind
 }
 
-/// A tool call, reduced to the inputs its label is made from.
 struct ToolUse: Equatable {
     var name: String
     var filePath: String?
@@ -57,10 +39,8 @@ struct ToolUse: Equatable {
 }
 
 extension ToolUse {
-    /// The longest label a tool call gets, so it fits the island.
     static let labelLimit = 24
 
-    /// What the session does while this tool runs. A question or a plan to approve waits on the user.
     var step: AgentSession.Step {
         switch name {
         case "AskUserQuestion": .needsYou("Has a question for you")
@@ -86,7 +66,6 @@ extension ToolUse {
         return AgentText.clip(text, to: Self.labelLimit)
     }
 
-    /// The server of an MCP tool, which Claude Code names mcp__<server>__<tool>.
     private var mcpServer: String? {
         guard name.hasPrefix("mcp__") else { return nil }
         let rest = name.dropFirst(5)
@@ -102,18 +81,13 @@ extension ToolUse {
     }
 }
 
-/// One Claude Code session as its hook events describe it. A session changes only through `apply(_:)`.
 struct AgentSession: Equatable, Identifiable {
     enum Phase: Equatable {
-        /// Open and waiting for a prompt.
         case ready
-        /// Taking a turn that started at `since`.
         case working(Step, since: Date)
-        /// Finished its turn. The duration is unknown when Mentra did not see the turn start.
         case done(duration: TimeInterval?)
     }
 
-    /// What a working session is doing right now.
     enum Step: Equatable {
         case thinking
         case tool(String)
@@ -121,7 +95,6 @@ struct AgentSession: Equatable, Identifiable {
         case needsYou(String)
     }
 
-    /// The phase without its details: what the island ranks, sorts and colors sessions by.
     enum Status: Int, Comparable {
         case needsYou, working, done, ready
 
@@ -129,15 +102,12 @@ struct AgentSession: Equatable, Identifiable {
     }
 
     let id: String
-    /// The folder the session was first seen in.
     private(set) var cwd: String?
     private(set) var terminal: AgentTerminal
     private(set) var phase: Phase
-    /// When `status` last changed: the session started working, needed the user, or came to rest.
     private(set) var statusChanged: Date
     private(set) var lastEvent: Date
 
-    /// A session seen for the first time, in the state its first event leaves it.
     init(firstEvent event: AgentEvent) {
         self = AgentSession(id: event.sessionID, seenAt: event.time).apply(event)
     }
@@ -150,7 +120,6 @@ struct AgentSession: Equatable, Identifiable {
         lastEvent = time
     }
 
-    /// The session after `event`. SessionEnd leaves it as it is: the board removes the session.
     func apply(_ event: AgentEvent) -> AgentSession {
         var next = self
         next.lastEvent = event.time
@@ -166,7 +135,6 @@ struct AgentSession: Equatable, Identifiable {
         return next
     }
 
-    /// The phase `event` moves the session to, or nil when it leaves the phase alone.
     private func phase(after event: AgentEvent) -> Phase? {
         switch event.kind {
         case .promptSubmitted:
@@ -178,8 +146,6 @@ struct AgentSession: Equatable, Identifiable {
         case .notification(.request, let message):
             return working(.needsYou(message), at: event.time)
         case .notification(.idle, let message):
-            // Claude Code sends this a minute after a turn ends. It only changes anything when Mentra
-            // missed that end, as after an interrupt, which fires no Stop.
             guard case .working = phase else { return nil }
             return working(.needsYou(message), at: event.time)
         case .notification(.other, _), .subagentStopped, .sessionEnded:
@@ -189,7 +155,6 @@ struct AgentSession: Equatable, Identifiable {
         case .sessionStarted(afterCompaction: false):
             return .ready
         case .sessionStarted(afterCompaction: true):
-            // A manual /compact runs between turns. An automatic one runs inside a turn, which then goes on.
             guard case .working(.compacting(let manual), _) = phase else { return nil }
             return manual ? .ready : working(.thinking, at: event.time)
         case .stopped:
@@ -201,7 +166,6 @@ struct AgentSession: Equatable, Identifiable {
         }
     }
 
-    /// `step` as part of the turn in progress, or as the start of a new turn at `time`.
     private func working(_ step: Step, at time: Date) -> Phase {
         if case .working(_, let since) = phase { return .working(step, since: since) }
         return .working(step, since: time)
@@ -209,9 +173,7 @@ struct AgentSession: Equatable, Identifiable {
 }
 
 extension AgentSession {
-    /// A working session silent this long most likely died with its terminal.
     static let workingTimeout: TimeInterval = 15 * 60
-    /// How long a session that is done or idle stays listed.
     static let restingTimeout: TimeInterval = 10 * 60
 
     var status: Status {
@@ -223,7 +185,6 @@ extension AgentSession {
         }
     }
 
-    /// How much the session wants the compact island. Done and idle sessions do not hold it open.
     var urgency: ActivityCandidate.Urgency? {
         switch status {
         case .needsYou: .attention
@@ -239,14 +200,12 @@ extension AgentSession {
         }
     }
 
-    /// The name of the folder the session runs in.
     var project: String {
         guard let cwd else { return "Claude Code" }
         let name = (cwd as NSString).lastPathComponent
         return name.isEmpty ? cwd : name
     }
 
-    /// What the session is doing, in a few words.
     var label: String {
         switch phase {
         case .ready: "Ready"
@@ -258,7 +217,6 @@ extension AgentSession {
         }
     }
 
-    /// A finished turn's length: "45s", "3m 12s", "1h 5m".
     static func durationText(_ duration: TimeInterval) -> String {
         let seconds = max(Int(duration.rounded()), 0)
         if seconds < 60 { return "\(seconds)s" }
@@ -267,7 +225,6 @@ extension AgentSession {
     }
 }
 
-/// Every session Mentra knows about, keyed by session id.
 struct AgentBoard: Equatable {
     private(set) var sessions: [String: AgentSession] = [:]
 
@@ -287,7 +244,6 @@ struct AgentBoard: Equatable {
         return board
     }
 
-    /// The session the compact island stands for: the latest to need the user, else the latest to start working.
     var lead: AgentSession? {
         sessions.values
             .compactMap { session in session.urgency.map { (session, $0) } }
@@ -300,8 +256,6 @@ struct AgentBoard: Equatable {
         return ActivityCandidate(activity: .agent, urgency: urgency, since: lead.statusChanged)
     }
 
-    /// The sessions the Agents page lists: those that need the user, then working, done and idle ones,
-    /// each group newest first. Done and idle ones only when `includingResting`.
     func listed(includingResting: Bool) -> [AgentSession] {
         sessions.values
             .filter { includingResting || $0.urgency != nil }
@@ -309,9 +263,7 @@ struct AgentBoard: Equatable {
     }
 }
 
-/// Text helpers for labels made from hook payloads.
 enum AgentText {
-    /// The first non-blank line of `text` with its runs of spaces collapsed, or nil when there is none.
     static func firstLine(_ text: String?) -> String? {
         let line = text?
             .split(whereSeparator: \.isNewline)
@@ -321,7 +273,6 @@ enum AgentText {
         return line
     }
 
-    /// `text` cut to `limit` characters, ending in an ellipsis when it had to be cut.
     static func clip(_ text: String, to limit: Int) -> String {
         text.count <= limit ? text : String(text.prefix(limit - 1)) + "…"
     }

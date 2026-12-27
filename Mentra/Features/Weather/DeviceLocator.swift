@@ -1,7 +1,5 @@
 import CoreLocation
 
-/// The Mac's own location through CoreLocation: one fix at a time, named by CLGeocoder.
-/// Only `requestPermission()` makes macOS ask the user for access.
 @MainActor
 final class DeviceLocator: NSObject, CLLocationManagerDelegate {
     var onPermissionChange: (@MainActor (LocationPermission) -> Void)?
@@ -21,8 +19,6 @@ final class DeviceLocator: NSObject, CLLocationManagerDelegate {
         manager.requestWhenInUseAuthorization()
     }
 
-    /// The Mac's current place. Call it only while `permission` is `.granted`, because asking for a fix
-    /// without permission makes macOS prompt the user.
     func currentPlace() async throws -> Place {
         let location = try await locate()
         let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first

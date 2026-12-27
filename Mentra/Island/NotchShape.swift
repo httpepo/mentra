@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The island outline: a body with rounded bottom corners whose top corners curve outward into the
-/// screen edge, like the hardware notch. The body is inset by `topRadius` on each side.
 struct NotchShape: Shape {
     var topRadius: CGFloat
     var bottomRadius: CGFloat

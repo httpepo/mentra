@@ -102,7 +102,6 @@ private struct AnimatedArtworkSection: View {
         .task { artwork.checkAccessIfNeeded() }
     }
 
-    /// The pasted token when Save can store it: well formed and not expired.
     private var usableDraft: DeveloperToken? {
         DeveloperToken(draft).flatMap { $0.expires > .now ? $0 : nil }
     }
@@ -122,7 +121,6 @@ private struct AnimatedArtworkSection: View {
     }
 }
 
-/// Whether Mentra may use Apple Music, with the one action that can change it.
 private struct PermissionControl: View {
     let artwork: AnimatedArtwork
 

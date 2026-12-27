@@ -11,8 +11,6 @@ struct MentraApp: App {
         }
     }
 
-    /// SwiftUI re-sets `isInserted` on every scene update. Writing only real changes keeps those
-    /// no-op sets from touching UserDefaults, which would invalidate this scene and loop forever.
     private var menuBarIconBinding: Binding<Bool> {
         Binding(get: { showMenuBarIcon }, set: { if $0 != showMenuBarIcon { showMenuBarIcon = $0 } })
     }

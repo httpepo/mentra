@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Connects a Last.fm account and chooses which apps scrobble to it.
 struct LastFMSettingsSection: View {
     let service: LastFMService
     @AppStorage(Prefs.lastFMAPIKey) private var apiKey: String
     @AppStorage(Prefs.lastFMScrobbleFrom) private var source: ScrobbleSource
-    /// The pasted shared secret, until connecting hands it to the service, which keeps it in the keychain.
     @State private var secret = ""
 
     var body: some View {
@@ -59,7 +57,6 @@ struct LastFMSettingsSection: View {
         LastFMApp(key: apiKey, secret: secret)
     }
 
-    /// What is wrong with what was pasted, once something was.
     private var problem: String? {
         if !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, LastFMApp.key(apiKey) == nil {
             return "An API key is 32 letters and digits. Copy it from your Last.fm API account."
@@ -71,7 +68,6 @@ struct LastFMSettingsSection: View {
     }
 }
 
-/// The connection in a line, and the scrobbles waiting to be sent, if any.
 private struct LastFMStatus: View {
     let connection: LastFMConnection
     let pending: Int

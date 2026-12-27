@@ -2,7 +2,6 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// The default output device's volume and mute, through CoreAudio. Safe to call from any thread.
 enum OutputVolume {
     static func defaultDevice() -> AudioDeviceID? {
         var device = AudioDeviceID(kAudioObjectUnknown)
@@ -11,7 +10,6 @@ enum OutputVolume {
         return device
     }
 
-    /// The device's level and mute, or nil when it has no volume to read. A device without a mute control reads as unmuted.
     static func state(of device: AudioDeviceID) -> VolumeState? {
         var level: Float32 = 0
         guard read(device, volumeAddress, into: &level) else { return nil }
@@ -19,7 +17,6 @@ enum OutputVolume {
         return VolumeState(level: level, isMuted: read(device, muteAddress, into: &muted) && muted != 0)
     }
 
-    /// False for outputs whose volume only the other end controls, such as many HDMI and USB devices.
     static func canSetLevel(of device: AudioDeviceID) -> Bool { isSettable(device, volumeAddress) }
 
     static func canMute(_ device: AudioDeviceID) -> Bool { isSettable(device, muteAddress) }
@@ -63,8 +60,6 @@ enum OutputVolume {
     }
 }
 
-/// Reports, on the main queue, when the default output device changes and when its volume or mute changes.
-/// Its volume listeners follow the default device.
 @MainActor
 final class OutputVolumeObserver {
     enum Change {
@@ -73,7 +68,6 @@ final class OutputVolumeObserver {
 
     private let onChange: (Change) -> Void
     private var device: AudioDeviceID?
-    // CoreAudio removes a listener by block identity, so each block is created once and kept.
     private lazy var deviceListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
         MainActor.assumeIsolated { self?.followDefaultDevice() }
     }

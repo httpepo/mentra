@@ -2,14 +2,11 @@ import CoreImage
 import CoreML
 import CoreVideo
 
-/// Renders the aligned 112×112 crop of a face and runs the bundled SFace model on it.
-/// Not thread-safe: call it from one queue at a time.
 final class FaceEmbedder {
     static var bundledModelURL: URL? { Bundle.main.url(forResource: "SFace", withExtension: "mlmodelc") }
 
     private let model: MLModel
     private let pixelFormat: OSType
-    /// Without color management, the crop keeps the camera's own pixel values, which is what SFace was trained on.
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
 
     init(modelURL: URL) throws {
@@ -20,8 +17,6 @@ final class FaceEmbedder {
             ?? kCVPixelFormatType_32BGRA
     }
 
-    /// Warps `image` so `landmarks`, in its top-left pixels, land on the ArcFace template. Parts of the crop
-    /// beyond the frame's edge repeat the edge pixels.
     func alignedCrop(of image: CIImage, landmarks: FaceLandmarks) -> CVPixelBuffer? {
         guard let transform = SimilarityTransform.fitting(landmarks.points, onto: FaceLandmarks.template.points) else {
             return nil

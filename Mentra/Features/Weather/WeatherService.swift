@@ -6,13 +6,11 @@ extension Prefs {
     static let weatherUsePreciseLocation = PrefKey("weather.usePreciseLocation", false)
     static let weatherUnits = PrefKey("weather.units", UnitsPreference.automatic)
     static let weatherDetailedLayout = PrefKey("weather.detailedLayout", false)
-    /// The city chosen in settings, as JSON. Empty while the forecast follows the Mac's location.
     static let weatherManualCity = PrefKey("weather.manualCity", "")
 }
 
 extension UnitsPreference: PrefValue {}
 
-/// The preferences that decide what to fetch. Units and layout only change how the page draws it.
 struct WeatherConfig: Equatable {
     var isEnabled: Bool
     var usePreciseLocation: Bool
@@ -25,22 +23,18 @@ struct WeatherConfig: Equatable {
     }
 }
 
-/// A place the service found, the source it came from, and when.
 struct ResolvedLocation: Equatable {
     var source: LocationSource
     var place: Place
     var date: Date
 }
 
-/// Keeps the forecast for the current location. It fetches at start, every 30 minutes, and when the page
-/// shows weather over 15 minutes old, and saves each forecast so the next launch can show it at once.
 @MainActor
 @Observable
 final class WeatherService {
     private(set) var state: WeatherState = .idle
     private(set) var config = WeatherConfig.current
     private(set) var permission: LocationPermission
-    /// Where the latest forecast was fetched for, and how that place was found.
     private(set) var location: ResolvedLocation?
 
     private let locator: DeviceLocator
@@ -72,14 +66,11 @@ final class WeatherService {
         if config.isEnabled { resume() }
     }
 
-    /// Fetches now, unless a fetch is already under way.
     func refresh() {
         guard config.isEnabled, refreshTask == nil else { return }
         reload()
     }
 
-    /// Fetches when the weather on screen is over 15 minutes old. Tries at most once a minute,
-    /// so hovering on and off the island does not repeat a failing request.
     func pageAppeared() {
         let now = Date.now
         let age = state.snapshot.map { now.timeIntervalSince($0.fetchedAt) } ?? .infinity
@@ -98,7 +89,6 @@ final class WeatherService {
         apply(.current)
     }
 
-    /// Asks macOS for location access again, for when the user closed the first prompt without answering.
     func requestLocationPermission() {
         locator.requestPermission()
     }
@@ -112,8 +102,6 @@ final class WeatherService {
         LocationSource(manualPlace: config.manualPlace, usePreciseLocation: config.usePreciseLocation,
                        permission: permission)
     }
-
-    // MARK: Reacting to settings and permission
 
     private func apply(_ new: WeatherConfig) {
         guard new != config else { return }
@@ -139,8 +127,6 @@ final class WeatherService {
         if config.isEnabled, source != oldSource { reload() }
     }
 
-    // MARK: Fetching
-
     private func resume() {
         timer?.cancel()
         timer = Task { [weak self] in
@@ -160,7 +146,6 @@ final class WeatherService {
         if case .loading(let previous) = state { state = previous.map(WeatherState.loaded) ?? .idle }
     }
 
-    /// Starts a fetch and cancels any fetch under way, whose location may be out of date.
     private func reload() {
         refreshTask?.cancel()
         lastAttempt = .now
@@ -191,8 +176,6 @@ final class WeatherService {
         }
     }
 
-    /// The place to fetch for, from the one source that applies. A located place is reused for ten minutes.
-    /// When CoreLocation cannot find the Mac, the IP address stands in, as it does without permission.
     private func locate() async throws -> Place {
         let source = source
         if case .manual(let place) = source {
@@ -219,8 +202,6 @@ final class WeatherService {
         let (data, response) = try await session.data(from: url)
         return try WeatherAPI.validate(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
-
-    // MARK: Cache
 
     private static let cacheFile = URL.cachesDirectory
         .appending(path: Bundle.main.bundleIdentifier ?? "app.mentra.Mentra", directoryHint: .isDirectory)

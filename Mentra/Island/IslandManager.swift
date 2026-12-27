@@ -1,6 +1,5 @@
 import AppKit
 
-/// Keeps one island window on each screen the user chose, and none elsewhere.
 @MainActor
 final class IslandManager {
     private let hub: Hub
@@ -12,7 +11,6 @@ final class IslandManager {
 
     var windowControllers: [IslandWindowController] { Array(controllers.values) }
 
-    /// Converges the windows to the current screens and preferences. Safe to call repeatedly.
     func rebuild() {
         let screens = Self.targetScreens(for: Prefs.get(Prefs.screens))
         let wanted = Set(screens.map(\.displayID))

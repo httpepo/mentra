@@ -1,8 +1,6 @@
 import Foundation
 import Security
 
-/// Face Unlock's secrets, stored as generic passwords in the login keychain under one service. The data
-/// protection keychain would need entitlements that a locally signed build does not have.
 struct FaceUnlockKeychain {
     enum Account: String {
         case password
@@ -11,7 +9,6 @@ struct FaceUnlockKeychain {
 
     var service = "app.mentra.faceunlock"
 
-    /// Replaces the item. Deleting it first gives the new item a fresh access list that trusts this build.
     func save(_ data: Data, for account: Account) throws {
         try delete(account)
         var attributes = query(account)
@@ -20,8 +17,6 @@ struct FaceUnlockKeychain {
         try check(SecItemAdd(attributes as CFDictionary, nil))
     }
 
-    /// The item's data, or nil when there is none. After Mentra is rebuilt with a new signature, macOS asks
-    /// the user once whether this build may read it.
     func data(for account: Account) throws -> Data? {
         var query = query(account)
         query[kSecReturnData] = true
@@ -33,7 +28,6 @@ struct FaceUnlockKeychain {
         return result as? Data
     }
 
-    /// Whether the item exists. Reads only its attributes, which never asks the user for access.
     func contains(_ account: Account) -> Bool {
         var query = query(account)
         query[kSecReturnAttributes] = true

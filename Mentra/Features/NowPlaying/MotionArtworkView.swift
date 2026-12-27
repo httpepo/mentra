@@ -1,9 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// Plays an album's motion artwork, looped and muted, filling a rounded square. It stays transparent until its
-/// first frame is ready and then fades in, so the still artwork under it shows until then and after a failure.
-/// It plays only while `isPlaying` is true and its window is on screen, and holds its current frame otherwise.
 struct MotionArtworkView: NSViewRepresentable {
     let url: URL
     let side: CGFloat
@@ -11,7 +8,6 @@ struct MotionArtworkView: NSViewRepresentable {
     let isPlaying: Bool
 
     func makeNSView(context: Context) -> LoopingVideoView {
-        // Every Mac with a notch has a Retina display, so two pixels per point is enough resolution.
         LoopingVideoView(url: url, pixelSide: side * 2, cornerRadius: cornerRadius)
     }
 
@@ -24,9 +20,7 @@ struct MotionArtworkView: NSViewRepresentable {
     }
 }
 
-/// An AVQueuePlayer looped by an AVPlayerLooper and drawn by an AVPlayerLayer that fades in on its first frame.
 final class LoopingVideoView: NSView {
-    /// Whether the song is playing. The video plays when this is true and the window is visible.
     var wantsPlayback = false {
         didSet { if wantsPlayback != oldValue { updatePlayback() } }
     }
@@ -78,7 +72,6 @@ final class LoopingVideoView: NSView {
         CATransaction.commit()
     }
 
-    /// Clicks pass through to the island under the video.
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
     }
@@ -95,7 +88,6 @@ final class LoopingVideoView: NSView {
         updatePlayback()
     }
 
-    /// Stops playback and loading for good. SwiftUI calls this when the view leaves the island.
     func stop() {
         observations = []
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }

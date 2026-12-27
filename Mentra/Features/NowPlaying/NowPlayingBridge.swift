@@ -1,10 +1,6 @@
 import Foundation
 
-/// Runs MentraBridge inside /usr/bin/perl and parses its stdout into reports. mediaremoted serves the Now Playing
-/// state to perl but not to Mentra, so reading it takes this separate process (see mentra-nowplaying.pl).
 enum NowPlayingBridge {
-    /// Reports until the consuming task is cancelled. When perl dies it starts again after a growing delay,
-    /// and the stream finishes after 15 failures in a row. A run that lasted a minute clears the count.
     static func reports() -> AsyncStream<Report> {
         AsyncStream { continuation in
             let task = Task.detached {
@@ -30,17 +26,14 @@ enum NowPlayingBridge {
         }
     }
 
-    /// A run at least this long counts as healthy and clears the failure count.
     static let healthyRun: TimeInterval = 60
 
-    /// Seconds to wait before starting perl again after `failures` failures in a row, or nil to give up.
     static func restartDelay(afterFailures failures: Int) -> TimeInterval? {
         failures < 15 ? min(Double(failures) * 1.5, 10) : nil
     }
 
     private struct MissingFiles: Error {}
 
-    /// Starts perl and yields a report per line until perl exits or the task is cancelled.
     private static func run(_ yield: (Report) -> Void) async throws {
         guard let script = Bundle.main.url(forResource: "mentra-nowplaying", withExtension: "pl"),
               let frameworks = Bundle.main.privateFrameworksURL else { throw MissingFiles() }

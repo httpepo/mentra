@@ -1,7 +1,6 @@
 import Foundation
 import IOKit.ps
 
-/// Posts the battery overlay when IOKit reports a power change worth showing.
 @MainActor
 final class PowerMonitor {
     private let overlays: OverlayCenter
@@ -12,7 +11,6 @@ final class PowerMonitor {
         self.overlays = overlays
     }
 
-    /// Does nothing on a Mac without a battery.
     func start() {
         guard source == nil, let battery = BatterySnapshot.readInternal() else { return }
         self.battery = battery

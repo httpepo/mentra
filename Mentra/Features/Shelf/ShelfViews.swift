@@ -7,8 +7,6 @@ struct ShelfPage: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            // A plain grid while the files fit, and a scrolling one once they overflow. ScrollView is AppKit-backed
-            // and blank in ImageRenderer snapshots, so the plain grid keeps a short shelf visible in them.
             ViewThatFits(in: .vertical) {
                 grid
                 ScrollView(.vertical) { grid }

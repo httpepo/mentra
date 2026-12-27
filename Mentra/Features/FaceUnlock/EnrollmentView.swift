@@ -1,8 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-/// One enrollment: the camera runs while `EnrollmentCollector` gathers samples across poses, and the
-/// template is saved to the keychain once it is complete.
 @MainActor
 @Observable
 final class FaceEnrollment {
@@ -18,11 +16,8 @@ final class FaceEnrollment {
     private(set) var status = Status.starting
     private(set) var guidance = EnrollmentGuidance.findFace
     private(set) var progress = 0.0
-    /// The running camera's session, for the preview.
     private(set) var session: AVCaptureSession?
 
-    /// Runs until the face is saved, the time limit passes, or the calling task is cancelled.
-    /// The camera is off again when it returns.
     func run(with service: FaceUnlockService) async {
         guard let analyzer = await service.loadAnalyzer() else {
             status = .failed("The face model did not load.")
@@ -63,7 +58,6 @@ final class FaceEnrollment {
     }
 }
 
-/// The sheet the settings pane opens. The camera runs only while it is on screen.
 struct EnrollmentSheet: View {
     let service: FaceUnlockService
     @State private var enrollment = FaceEnrollment()
@@ -155,7 +149,6 @@ extension EnrollmentGuidance {
     }
 }
 
-/// The camera, mirrored like a mirror.
 private struct CameraPreview: NSViewRepresentable {
     let session: AVCaptureSession
 
@@ -177,7 +170,6 @@ private struct CameraPreview: NSViewRepresentable {
 
 #if DEBUG
 extension FaceEnrollment {
-    /// An enrollment in a given state with no camera, for rendering the sheet.
     static func preview(status: Status, guidance: EnrollmentGuidance, progress: Double) -> FaceEnrollment {
         let enrollment = FaceEnrollment()
         enrollment.status = status

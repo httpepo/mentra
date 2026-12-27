@@ -1,10 +1,6 @@
 import Foundation
 
-/// Mentra's hook entries in Claude Code's user settings, `<directory>/settings.json`.
-/// Every change keeps the file's other keys and hooks, never adds a second Mentra entry, saves the file as it was
-/// before Mentra's first change to `settings.json.mentra-backup`, and replaces the file in one step.
 struct ClaudeSettings {
-    /// Claude Code's configuration folder, ~/.claude.
     let directory: URL
 
     enum Coverage: Equatable {
@@ -14,7 +10,6 @@ struct ClaudeSettings {
     var fileURL: URL { directory.appendingPathComponent("settings.json") }
     var backupURL: URL { directory.appendingPathComponent("settings.json.mentra-backup") }
 
-    /// Claude Code keeps its settings in ~/.claude, so without that folder there is nothing to hook into.
     var isClaudeInstalled: Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory) && isDirectory.boolValue
@@ -24,13 +19,11 @@ struct ClaudeSettings {
         try Self.coverage(of: read())
     }
 
-    /// Adds Mentra's hook, running `command`, to every event it listens to. Returns whether the file changed.
     @discardableResult
     func install(command: String) throws -> Bool {
         try update { try Self.installing(command, in: $0) }
     }
 
-    /// Removes Mentra's hook entries and nothing else. Returns whether the file changed.
     @discardableResult
     func uninstall() throws -> Bool {
         try update(Self.uninstalling)
@@ -56,14 +49,12 @@ struct ClaudeSettings {
         guard !NSDictionary(dictionary: current).isEqual(to: next) else { return false }
         try backUpOnce()
         let text = try Self.render(next) + "\n"
-        // Write through a symlinked settings.json (dotfile setups) instead of replacing the link.
         let target = fileURL.resolvingSymlinksInPath()
         let permissions = (try? FileManager.default.attributesOfItem(atPath: target.path))?[.posixPermissions] as? Int
         try AgentFile.replace(target, with: Data(text.utf8), permissions: permissions ?? 0o644)
         return true
     }
 
-    /// JSON laid out as Claude Code writes settings.json (two-space indent, `"key": value`), keys sorted.
     static func render(_ value: Any, indent: String = "") throws -> String {
         let inner = indent + "  "
         if let object = value as? [String: Any] {
@@ -82,7 +73,6 @@ struct ClaudeSettings {
     }
 
     private static func scalar(_ value: Any) throws -> String {
-        // JSONSerialization writes 0.1 as 0.10000000000000001; Swift writes the shortest form that reads back the same.
         if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), CFNumberIsFloatType(number) {
             return "\(number.doubleValue)"
         }
@@ -90,7 +80,6 @@ struct ClaudeSettings {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Saves the file as it was before Mentra first changed it. Later changes never touch the backup.
     private func backUpOnce() throws {
         guard !FileManager.default.fileExists(atPath: backupURL.path) else { return }
         let original = (try? Data(contentsOf: fileURL)) ?? Data("{}\n".utf8)
@@ -99,13 +88,10 @@ struct ClaudeSettings {
 }
 
 extension ClaudeSettings {
-    /// Whether a hook handler is Mentra's: a command that runs Mentra's hook script, wherever the script lives.
     static func isMentraHandler(_ handler: Any) -> Bool {
         ((handler as? [String: Any])?["command"] as? String)?.contains(AgentInbox.scriptName) == true
     }
 
-    /// `settings` with exactly one Mentra handler, running `command`, under each event Mentra listens to.
-    /// An existing Mentra handler keeps its place and gets the current command; extra copies go.
     static func installing(_ command: String, in settings: [String: Any]) throws -> [String: Any] {
         var hooks = try object(settings["hooks"], at: "hooks")
         for event in ClaudeHookEvent.allCases {
@@ -144,7 +130,6 @@ extension ClaudeSettings {
         return settings
     }
 
-    /// `settings` without Mentra's handlers. Groups and events that only held them go too; everything else stays.
     static func uninstalling(_ settings: [String: Any]) throws -> [String: Any] {
         var hooks = try object(settings["hooks"], at: "hooks")
         var changed = false
@@ -208,7 +193,6 @@ extension ClaudeSettings {
 
 enum ClaudeSettingsError: LocalizedError, Equatable {
     case notJSON
-    /// A value Mentra would edit, such as `hooks`, has a shape Claude Code does not use.
     case unexpected(String)
 
     var errorDescription: String? {
@@ -219,15 +203,11 @@ enum ClaudeSettingsError: LocalizedError, Equatable {
     }
 }
 
-/// What the Agents pane says about Mentra's Claude Code hook.
 enum ClaudeHookStatus: Equatable {
-    /// There is no ~/.claude folder.
     case claudeMissing
     case off
     case installed
-    /// Turned on, but some of Mentra's entries are gone from settings.json.
     case missing
-    /// Turned off, but Mentra's entries are still in settings.json.
     case leftover
     case failed(String)
 
