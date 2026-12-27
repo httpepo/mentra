@@ -2,10 +2,11 @@ import AppKit
 
 @MainActor
 enum PrivateSpace {
-    case lockScreen
+    case island, lockScreen
 
     private var absoluteLevel: Int32 {
         switch self {
+        case .island: 0
         case .lockScreen: 400
         }
     }
