@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Settings window wears Mentra's own colors instead of blue and gray: burgundy on warm white in light mode, and burgundy on black in dark mode. A gradient rises from the bottom of the sidebar, and fills the bottom of **About**. Every setting is where it was.
+- Values and explanations in Settings have more contrast, so they are easier to read. Links are underlined.
+
 ## [1.6.2] - 2026-12-27
 
 ### Fixed
