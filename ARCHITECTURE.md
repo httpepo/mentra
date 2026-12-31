@@ -129,6 +129,22 @@ Every preference is a `PrefKey` with a name and a default, declared as a `static
 
 `AppDelegate` rebuilds the island windows only when a preference that shapes them changes. `UserDefaults.didChangeNotification` fires for every key, including writes SwiftUI makes for its own reasons. An early build rebuilt on every notification. The menu bar icon's `isInserted` binding writes on every scene update, so the app looped at 55% CPU. The fix compares a `WindowConfig` snapshot first, and the menu bar binding writes only real changes.
 
+## Settings draws its own groups
+
+`SettingsPalette` holds the colors of the Settings window, each with a value for light and one for dark. They come from the brand: burgundy, berry and rosy, on warm white or on black. The accent color in the asset catalog is burgundy in light and berry in dark, because burgundy on black has a contrast of only 2 to 1. The chosen pane stays burgundy in both, since its white text carries it. Green, amber and red mark states only, always beside a symbol and a word.
+
+A pane is an ordinary `Form` with `.formStyle(.settings)` in place of `.grouped`. macOS offers no way to color the groups of a grouped form: `listRowBackground` and `backgroundStyle` do nothing there. So `SettingsFormStyle` puts a single row into the system's grouped form, covers the system's group with the color of the window, and draws the titles, groups and notes in that row. The controls still sit in a grouped form, so a toggle stays a switch at the trailing edge and a picker keeps its menu. Inside a grouped form, a section without a title hands over a title that is only empty space, so `TitleGroupNoteStack` leaves out every part that fits into no height.
+
+Three details have a reason that the code does not show:
+
+- Panes color a quiet text with `SettingsPalette.note`, not with `.secondary`. On a `Text`, `.secondary` is the text color at half strength, whatever second level the window sets, and that falls to a contrast of 3.5 to 1.
+- macOS draws the highlight of the sidebar above or below `listRowBackground`, depending on the order of the clicks, so the chosen pane changed color in dark. `SystemHighlightRemover` turns off that drawing only, row by row. Turning it off on the whole list makes AppKit reload the list while SwiftUI builds it, and SwiftUI then skips a layout pass. The list still has its selection, and the arrow keys still move it.
+- About scrolls although it fits. Without a scroll view, macOS gives the title bar a background of its own, a strip above the pane.
+
+`SettingsGlow` is the brand's light: `mare` in light and `brasa` in dark. It rises from the bottom edge of the sidebar, below the last pane, so it is never behind text. On About it spans the whole window. The sidebar and the pane each draw their part of the same light, because the split view clips both.
+
+The question that Mentra asks before it resets the settings or forgets a face is the system's own dialog, and keeps the system's colors.
+
 ## Now Playing needs a helper process
 
 Since macOS 15.4, MediaRemote returns now-playing data only to Apple-signed clients. A test on macOS 27.3 confirmed it: Mentra's own process gets an empty dictionary, while the same code loaded into `/usr/bin/perl` reads the title, artist, timing and source app. So the `MentraBridge` framework is built as a separate target, embedded in the app, and loaded by `/usr/bin/perl` through `DynaLoader`. It streams JSON lines that Mentra parses into typed values at that boundary. `Tools/NowPlayingProbe` publishes a silent fake track, so you can test this path without playing audio.

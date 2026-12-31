@@ -20,13 +20,13 @@ struct FaceUnlockSettingsPane: View {
                     Text("A normal camera has no depth sensor. A photo or video of your face might unlock your Mac. "
                          + "Use Face Unlock only where you trust the people around you.")
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SettingsPalette.caution)
                 }
             }
 
             Section {
                 if let notice = service.notice {
-                    Text(notice).foregroundStyle(.orange)
+                    Text(notice).foregroundStyle(SettingsPalette.caution)
                 }
                 CameraRow(service: service)
                 AccessibilityRow(isGranted: service.setup.accessibility)
@@ -57,6 +57,7 @@ struct FaceUnlockSettingsPane: View {
                            in: FaceUnlockSettings.thresholdRange)
                     Text(threshold, format: .number.precision(.fractionLength(2)))
                         .monospacedDigit()
+                        .foregroundStyle(SettingsPalette.note)
                         .frame(width: 34, alignment: .trailing)
                 }
                 Toggle("Require Blink", isOn: $requireBlink)
@@ -94,7 +95,7 @@ struct FaceUnlockSettingsPane: View {
                     .disabled(!service.setup.hasFace && !service.setup.hasPassword)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
         .sheet(isPresented: $enrolling) { EnrollmentSheet(service: service) }
         .confirmationDialog("Forget your face and password?", isPresented: $confirmingForget) {
             Button("Forget", role: .destructive) { service.forgetFaceAndPassword() }
@@ -127,7 +128,7 @@ private struct RequirementRow<Actions: View>: View {
                     Text(status)
                 } icon: {
                     Image(systemName: isMet ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(isMet ? .green : .secondary)
+                        .foregroundStyle(isMet ? SettingsPalette.good : SettingsPalette.note)
                 }
                 .frame(minWidth: 110, alignment: .leading)
             }
@@ -200,7 +201,7 @@ private struct PasswordRow: View {
                     .disabled(password.isEmpty || isSaving)
             }
             if let message {
-                Text(message).font(.callout).foregroundStyle(.orange)
+                Text(message).font(.callout).foregroundStyle(SettingsPalette.caution)
             }
         }
     }
@@ -236,7 +237,7 @@ private struct TestRow: View {
                 .disabled(!service.setup.hasFace || service.setup.camera != .authorized || isRunning)
         } label: {
             Text("Test Face Unlock")
-            Text(result)
+            Text(result).foregroundStyle(SettingsPalette.note)
         }
     }
 

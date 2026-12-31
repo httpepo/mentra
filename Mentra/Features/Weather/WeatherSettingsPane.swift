@@ -32,7 +32,7 @@ struct WeatherSettingsPane: View {
 
             CitySection(service: service)
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
     }
 
     private var locationExplanation: String {
@@ -55,12 +55,12 @@ private struct LocationPermissionRow: View {
         LabeledContent("Permission") {
             switch service.permission {
             case .granted:
-                Text("Allowed")
+                Text("Allowed").foregroundStyle(SettingsPalette.note)
             case .notDetermined:
                 Button("Allow Location Access…") { service.requestLocationPermission() }
             case .denied:
                 HStack {
-                    Text("Denied")
+                    Text("Denied").foregroundStyle(SettingsPalette.note)
                     Button("Open System Settings…") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
                     }
@@ -82,7 +82,7 @@ private struct CitySection: View {
                     Button("Use My Location") { service.setManualPlace(nil) }
                 } label: {
                     Text(place.name)
-                    Text(place.detail)
+                    Text(place.detail).foregroundStyle(SettingsPalette.note)
                 }
             }
             TextField("Search", text: $query, prompt: Text("City name"))
@@ -93,13 +93,13 @@ private struct CitySection: View {
             case .searching:
                 ProgressView().controlSize(.small)
             case .results(let places) where places.isEmpty:
-                Text("No cities match “\(query)”.").foregroundStyle(.secondary)
+                Text("No cities match “\(query)”.").foregroundStyle(SettingsPalette.note)
             case .results(let places):
                 ForEach(places, id: \.self) { place in
                     Button { choose(place) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(place.name)
-                            Text(place.detail).font(.caption).foregroundStyle(.secondary)
+                            Text(place.detail).font(.caption).foregroundStyle(SettingsPalette.note)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -107,7 +107,7 @@ private struct CitySection: View {
                     .buttonStyle(.plain)
                 }
             case .failed(let reason):
-                Text(reason).foregroundStyle(.secondary)
+                Text(reason).foregroundStyle(SettingsPalette.note)
             }
         } header: {
             Text("City")

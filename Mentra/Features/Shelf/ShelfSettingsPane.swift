@@ -13,13 +13,15 @@ struct ShelfSettingsPane: View {
             }
 
             Section {
-                LabeledContent("Files on the Shelf", value: service.items.count, format: .number)
+                LabeledContent("Files on the Shelf") {
+                    Text(service.items.count, format: .number).foregroundStyle(SettingsPalette.note)
+                }
                 Button("Clear Shelf") { service.removeAll() }
                     .disabled(!service.hasItems)
             } footer: {
                 Text("The shelf empties when Mentra quits. Clearing it leaves the files where they are.")
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
     }
 }

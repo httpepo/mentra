@@ -13,7 +13,7 @@ struct OverlaysSettingsPane: View {
             }
             SystemSettingsSection()
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
     }
 }
 
@@ -36,7 +36,7 @@ private struct OverlayKindRow: View {
                 Toggle("During Focus", isOn: $duringFocus)
                     .toggleStyle(.checkbox)
                     .disabled(!enabled)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsPalette.note)
             }
             Toggle(kind.title, isOn: $enabled)
                 .labelsHidden()

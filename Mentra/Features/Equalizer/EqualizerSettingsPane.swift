@@ -51,7 +51,7 @@ struct EqualizerSettingsPane: View {
                 Text(curveFooter)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
         .onAppear {
             if let target = service.target { owner = .app(bundleID: target.bundleID) }
         }
@@ -87,7 +87,7 @@ private struct EQStatusRow: View {
         LabeledContent("Status") {
             HStack(spacing: 8) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(summary).fixedSize()
+                Text(summary).foregroundStyle(SettingsPalette.note).fixedSize()
                 switch service.state {
                 case .needsPermission(.denied):
                     Button("Open Privacy Settings") { NSWorkspace.shared.open(CapturePermission.settingsURL) }
@@ -99,7 +99,7 @@ private struct EQStatusRow: View {
             }
         }
         if let detail {
-            Text(detail).font(.callout).foregroundStyle(.secondary)
+            Text(detail).font(.callout).foregroundStyle(SettingsPalette.note)
         }
     }
 
@@ -140,10 +140,9 @@ private struct EQStatusRow: View {
 
     private var color: Color {
         switch service.state {
-        case .running: .green
-        case .needsPermission, .failed: .orange
-        case .starting: .yellow
-        case .off, .parked: .secondary
+        case .running: SettingsPalette.good
+        case .needsPermission, .starting, .failed: SettingsPalette.caution
+        case .off, .parked: SettingsPalette.note
         }
     }
 }
@@ -177,14 +176,14 @@ struct EQCurveEditor: View {
     }
 
     private func draw(in context: GraphicsContext, plot: CGRect) {
-        let grid = Color.secondary.opacity(0.25)
+        let grid = SettingsPalette.note.opacity(0.25)
         for decibels in [-12.0, -6, 0, 6, 12] {
             let y = self.y(decibels, plot)
             var line = Path()
             line.move(to: CGPoint(x: plot.minX, y: y))
             line.addLine(to: CGPoint(x: plot.maxX, y: y))
-            context.stroke(line, with: .color(decibels == 0 ? Color.secondary.opacity(0.5) : grid), lineWidth: 1)
-            context.draw(Text(decibels > 0 ? "+\(Int(decibels))" : "\(Int(decibels))").font(.caption2).foregroundStyle(.secondary),
+            context.stroke(line, with: .color(decibels == 0 ? SettingsPalette.note.opacity(0.5) : grid), lineWidth: 1)
+            context.draw(Text(decibels > 0 ? "+\(Int(decibels))" : "\(Int(decibels))").font(.caption2).foregroundStyle(SettingsPalette.note),
                          at: CGPoint(x: plot.minX - 6, y: y), anchor: .trailing)
         }
         for band in EQBand.allCases {
@@ -193,7 +192,7 @@ struct EQCurveEditor: View {
             line.move(to: CGPoint(x: x, y: plot.minY))
             line.addLine(to: CGPoint(x: x, y: plot.maxY))
             context.stroke(line, with: .color(grid), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            context.draw(Text("\(band.label) Hz").font(.caption2).foregroundStyle(.secondary),
+            context.draw(Text("\(band.label) Hz").font(.caption2).foregroundStyle(SettingsPalette.note),
                          at: CGPoint(x: x, y: plot.maxY + 12), anchor: .center)
         }
 
@@ -224,7 +223,6 @@ struct EQCurveEditor: View {
                 .frame(width: dragged == band ? 14 : 11, height: dragged == band ? 14 : 11)
             Text(Self.format(gain))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
                 .offset(y: gain >= 0 ? -14 : 14)
         }
         .position(center)

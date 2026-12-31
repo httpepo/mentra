@@ -195,7 +195,7 @@ struct AgentSettingsPane: View {
             Section {
                 Toggle(isOn: Binding(get: { claudeCode && status != .claudeMissing }, set: { service.setClaudeCode($0) })) {
                     Text("Claude Code")
-                    Text(status.summary)
+                    Text(status.summary).foregroundStyle(SettingsPalette.note)
                 }
                 .disabled(status == .claudeMissing)
                 if status == .missing {
@@ -215,10 +215,10 @@ struct AgentSettingsPane: View {
 
             Section("Privacy") {
                 Text("From Claude Code's hook events, Mentra uses only the session, its folder, and the tool or file in use. It never reads your terminal or your transcripts. Events stay on this Mac, and Mentra deletes each one as soon as it reads it.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsPalette.note)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
         .onAppear { service.refreshHookStatus() }
     }
 }
