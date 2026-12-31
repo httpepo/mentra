@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-31
+
 ### Changed
 
 - The Settings window wears Mentra's own colors instead of blue and gray: burgundy on warm white in light mode, and burgundy on black in dark mode. A gradient rises from the bottom of the sidebar, and fills the bottom of **About**. Every setting is where it was.
@@ -119,7 +121,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/httpepo/mentra/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/httpepo/mentra/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/httpepo/mentra/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/httpepo/mentra/compare/v1.5.0...v1.6.0
