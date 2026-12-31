@@ -11,19 +11,24 @@ struct AboutPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 96, height: 96)
-            Text("Mentra").font(.title.bold())
-            Text(version).foregroundStyle(.secondary)
-            Text("A Dynamic Island for your Mac's notch: music, system overlays, your calendar, weather and your coding agents at a glance.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 400)
-            UpdateStatusBox(service: service)
-                .padding(.top, 8)
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 96, height: 96)
+                Text("Mentra").font(.title.bold())
+                Text(version).foregroundStyle(SettingsPalette.note)
+                Text("A Dynamic Island for your Mac's notch: music, system overlays, your calendar, weather and your coding agents at a glance.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(SettingsPalette.note)
+                    .frame(maxWidth: 400)
+                UpdateStatusBox(service: service)
+                    .padding(.top, 8)
+            }
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(alignment: .bottom) { SettingsCoverGlow(alignment: .trailing) }
     }
 }

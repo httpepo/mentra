@@ -60,6 +60,7 @@ struct UpdateStatusBox: View {
             .padding(8)
             .frame(minHeight: 81)
         }
+        .groupBoxStyle(SettingsGroupBoxStyle())
         .frame(maxWidth: 400)
     }
 }
@@ -76,7 +77,7 @@ private struct UpdateStatusText<Detail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).fontWeight(.semibold)
-            detail.font(.callout).foregroundStyle(.secondary)
+            detail.font(.callout).foregroundStyle(SettingsPalette.note)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

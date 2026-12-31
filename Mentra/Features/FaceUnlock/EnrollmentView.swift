@@ -78,20 +78,21 @@ struct EnrollmentContent: View {
             Text("Enroll Your Face")
                 .font(.title3.weight(.semibold))
             ZStack {
-                Circle().fill(.quaternary)
+                Circle().fill(SettingsPalette.well)
                 if let session = enrollment.session {
                     CameraPreview(session: session).clipShape(Circle())
                 } else {
                     Image(systemName: enrollment.status == .saved ? "checkmark.circle.fill" : "person.crop.circle")
                         .font(.system(size: 72, weight: .light))
-                        .foregroundStyle(enrollment.status == .saved ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(enrollment.status == .saved ? SettingsPalette.good : SettingsPalette.note)
                 }
                 Circle()
-                    .stroke(.quaternary, lineWidth: 6)
+                    .stroke(SettingsPalette.track, lineWidth: 6)
                     .padding(-12)
                 Circle()
                     .trim(from: 0, to: enrollment.progress)
-                    .stroke(.green, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .stroke(enrollment.status == .saved ? SettingsPalette.good : .accentColor,
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(-12)
                     .animation(.easeOut(duration: 0.3), value: enrollment.progress)
@@ -102,17 +103,20 @@ struct EnrollmentContent: View {
                 .font(.headline)
             Text(detail)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsPalette.note)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
             HStack {
                 Spacer()
                 Button(enrollment.status == .saved ? "Done" : "Cancel", action: close)
                     .keyboardShortcut(enrollment.status == .saved ? .defaultAction : .cancelAction)
+                    .buttonStyle(SettingsButtonStyle(isProminent: enrollment.status == .saved))
             }
         }
         .padding(24)
         .frame(width: 380)
+        .foregroundStyle(SettingsPalette.text)
+        .presentationBackground(SettingsPalette.sheet)
     }
 
     private var headline: String {

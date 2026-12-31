@@ -37,7 +37,7 @@ struct CalendarSettingsPane: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
         .onAppear { service.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             service.refresh()
@@ -59,12 +59,12 @@ private struct CalendarAccessRow: View {
         LabeledContent(title) {
             switch access {
             case .allowed:
-                Text("Allowed")
+                Text("Allowed").foregroundStyle(SettingsPalette.note)
             case .notAsked:
                 Button("Allow \(title)…") { service.requestAccess(to: kind) }
             case .denied:
                 HStack {
-                    Text("Denied")
+                    Text("Denied").foregroundStyle(SettingsPalette.note)
                     Button("Open System Settings…") { kind.openPrivacySettings() }
                 }
             }
@@ -82,7 +82,7 @@ private struct CalendarToggle: View {
             HStack(spacing: 8) {
                 Circle().fill(calendar.color.color).frame(width: 10, height: 10)
                 Text(calendar.title)
-                if calendar.kind == .reminders { Text("Reminders").foregroundStyle(.secondary) }
+                if calendar.kind == .reminders { Text("Reminders").foregroundStyle(SettingsPalette.note) }
             }
         }
     }

@@ -14,12 +14,15 @@ struct MusicSettingsPane: View {
         Form {
             Section {
                 LabeledContent("Now Playing") {
-                    if let track = service.playback.track {
-                        Text(track.artist.isEmpty ? track.title : "\(track.title) – \(track.artist)")
-                            .lineLimit(1)
-                    } else {
-                        Text("Nothing")
+                    Group {
+                        if let track = service.playback.track {
+                            Text(track.artist.isEmpty ? track.title : "\(track.title) – \(track.artist)")
+                                .lineLimit(1)
+                        } else {
+                            Text("Nothing")
+                        }
                     }
+                    .foregroundStyle(SettingsPalette.note)
                 }
                 Picker("Source", selection: $source) {
                     ForEach(MusicSource.allCases) { Text($0.title).tag($0) }
@@ -58,7 +61,7 @@ struct MusicSettingsPane: View {
             AnimatedArtworkSection(artwork: service.animatedArtwork)
             LastFMSettingsSection(service: lastFM)
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
     }
 }
 
@@ -74,10 +77,10 @@ private struct AnimatedArtworkSection: View {
             LabeledContent("Status") { AccessStatus(access: artwork.access) }
             SecureField("Developer Token", text: $draft, prompt: Text("Paste a token"))
             if let problem = draftProblem {
-                Text(problem).font(.caption).foregroundStyle(.secondary)
+                Text(problem).font(.caption).foregroundStyle(SettingsPalette.note)
             }
             HStack {
-                Text(savedTokenSummary).foregroundStyle(.secondary)
+                Text(savedTokenSummary).foregroundStyle(SettingsPalette.note)
                 Spacer()
                 Button("Remove") { artwork.removeToken() }
                     .disabled(artwork.savedToken == nil)
@@ -97,6 +100,7 @@ private struct AnimatedArtworkSection: View {
                     Link("Setting Up MusicKit", destination: URL(string: "https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api")!)
                     Link("Making a Developer Token", destination: URL(string: "https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens")!)
                 }
+                .settingsLinkStyle()
             }
         }
         .task { artwork.checkAccessIfNeeded() }
@@ -132,13 +136,13 @@ private struct PermissionControl: View {
             Label("Allowed", systemImage: "checkmark.circle.fill")
         case .denied:
             HStack {
-                Text("Not Allowed").foregroundStyle(.secondary)
+                Text("Not Allowed").foregroundStyle(SettingsPalette.note)
                 Button("Open Privacy Settings…") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Media")!)
                 }
             }
         case .restricted:
-            Text("Blocked on this Mac").foregroundStyle(.secondary)
+            Text("Blocked on this Mac").foregroundStyle(SettingsPalette.note)
         }
     }
 }
@@ -151,7 +155,7 @@ private struct AccessStatus: View {
         case .checking:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Checking…")
+                Text("Checking…").foregroundStyle(SettingsPalette.note)
             }
         case .ready(.musicKit):
             Label("Working through MusicKit", systemImage: "checkmark.circle.fill")
@@ -159,8 +163,8 @@ private struct AccessStatus: View {
             Label("Working through your developer token", systemImage: "checkmark.circle.fill")
         case .notSetUp(let musicKitError):
             VStack(alignment: .trailing, spacing: 2) {
-                Text("Not set up")
-                Text("MusicKit: \(musicKitError)").font(.caption).foregroundStyle(.secondary)
+                Text("Not set up").foregroundStyle(SettingsPalette.note)
+                Text("MusicKit: \(musicKitError)").font(.caption).foregroundStyle(SettingsPalette.note)
             }
         case .tokenExpired(let date):
             Label("The developer token expired on \(date.formatted(date: .abbreviated, time: .omitted))",

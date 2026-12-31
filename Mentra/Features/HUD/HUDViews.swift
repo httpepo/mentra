@@ -61,7 +61,7 @@ struct HUDSettingsSection: View {
                     Text(isTrusted ? "Granted" : "Not Granted")
                 } icon: {
                     Image(systemName: isTrusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(isTrusted ? .green : .orange)
+                        .foregroundStyle(isTrusted ? SettingsPalette.good : SettingsPalette.caution)
                 }
             }
             if !isTrusted {

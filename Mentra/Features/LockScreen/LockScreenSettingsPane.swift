@@ -25,6 +25,7 @@ struct LockScreenSettingsPane: View {
                     Slider(value: $offset, in: CardGeometry.offsetRange, step: 10)
                     Text(offset, format: .number.sign(strategy: .always(includingZero: false)))
                         .monospacedDigit()
+                        .foregroundStyle(SettingsPalette.note)
                         .frame(width: 36, alignment: .trailing)
                 }
                 Toggle("Show Lyrics", isOn: $showLyrics)
@@ -48,6 +49,6 @@ struct LockScreenSettingsPane: View {
             }
             .disabled(!showCard)
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
     }
 }

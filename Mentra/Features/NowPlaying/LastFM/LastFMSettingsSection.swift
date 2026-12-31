@@ -14,7 +14,7 @@ struct LastFMSettingsSection: View {
                 TextField("API Key", text: $apiKey, prompt: Text("Paste the API key"))
                 SecureField("Shared Secret", text: $secret, prompt: Text("Paste the shared secret"))
                 if let problem {
-                    Text(problem).font(.caption).foregroundStyle(.secondary)
+                    Text(problem).font(.caption).foregroundStyle(SettingsPalette.note)
                 }
                 HStack {
                     Spacer()
@@ -46,6 +46,7 @@ struct LastFMSettingsSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Mentra sends Last.fm the title, artist, album and length of each song you play from the apps above, and the time you played it. Connecting needs the API key and shared secret of your own Last.fm API account. Spotify can scrobble to Last.fm by itself, so choosing Spotify here may count its songs twice.")
                 Link("Create a Last.fm API Account", destination: LastFMAPI.accountPage)
+                    .settingsLinkStyle()
             }
         }
         .onChange(of: service.connection) { _, connection in
@@ -76,7 +77,7 @@ private struct LastFMStatus: View {
         VStack(alignment: .trailing, spacing: 2) {
             switch connection {
             case .notConnected:
-                Text("Not connected")
+                Text("Not connected").foregroundStyle(SettingsPalette.note)
             case .connecting:
                 progress("Contacting Last.fm…")
             case .waitingForApproval:
@@ -89,7 +90,7 @@ private struct LastFMStatus: View {
             }
             if pending > 0 {
                 Text(pending == 1 ? "1 scrobble waiting to be sent" : "\(pending) scrobbles waiting to be sent")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SettingsPalette.note)
             }
         }
     }
@@ -97,7 +98,7 @@ private struct LastFMStatus: View {
     private func progress(_ text: String) -> some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.small)
-            Text(text)
+            Text(text).foregroundStyle(SettingsPalette.note)
         }
     }
 }

@@ -35,12 +35,12 @@ struct GeneralSettingsPane: View {
                 LabeledContent("Width") {
                     Slider(value: $widthAdjust, in: -30...30, step: 1)
                     Text(widthAdjust, format: .number.sign(strategy: .always(includingZero: false)))
-                        .monospacedDigit().frame(width: 32, alignment: .trailing)
+                        .monospacedDigit().foregroundStyle(SettingsPalette.note).frame(width: 32, alignment: .trailing)
                 }
                 LabeledContent("Height") {
                     Slider(value: $heightAdjust, in: -10...10, step: 1)
                     Text(heightAdjust, format: .number.sign(strategy: .always(includingZero: false)))
-                        .monospacedDigit().frame(width: 32, alignment: .trailing)
+                        .monospacedDigit().foregroundStyle(SettingsPalette.note).frame(width: 32, alignment: .trailing)
                 }
                 Button("Reset Size") {
                     widthAdjust = 0
@@ -60,7 +60,7 @@ struct GeneralSettingsPane: View {
                 Button("Reset All Settings…", role: .destructive) { confirmingReset = true }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.settings)
         .confirmationDialog("Reset all settings?", isPresented: $confirmingReset) {
             Button("Reset", role: .destructive) { Prefs.resetAll() }
         } message: {

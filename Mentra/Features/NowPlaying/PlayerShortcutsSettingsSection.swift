@@ -15,7 +15,7 @@ struct PlayerShortcutsSettingsSection: View {
                     ShortcutRow(action: action, recording: $recording, notice: $notice)
                 }
                 if let notice {
-                    Text(notice).font(.caption).foregroundStyle(.secondary)
+                    Text(notice).font(.caption).foregroundStyle(SettingsPalette.note)
                 }
                 Button("Restore Defaults") {
                     for action in PlayerAction.allCases {
@@ -57,7 +57,7 @@ private struct ShortcutRow: View {
                     recording = isRecording ? nil : action
                 } label: {
                     Text(isRecording ? "Type Shortcut…" : shortcut.displayName)
-                        .foregroundStyle(isRecording || shortcut == .unbound ? .secondary : .primary)
+                        .foregroundStyle(isRecording || shortcut == .unbound ? SettingsPalette.note : SettingsPalette.text)
                         .frame(minWidth: 110)
                 }
                 .background {
@@ -69,7 +69,7 @@ private struct ShortcutRow: View {
                     Label("Remove Shortcut", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsPalette.note)
                 .help("Remove Shortcut")
                 .opacity(shortcut == .unbound || isRecording ? 0 : 1)
                 .disabled(shortcut == .unbound || isRecording)
