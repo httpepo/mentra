@@ -13,6 +13,10 @@ struct ClipContents: Codable, Equatable, Sendable {
 
     var size: Int { items.joined().reduce(0) { $0 + $1.data.count } }
 
+    var text: String { strings(of: .utf8PlainText).joined(separator: "\n") }
+
+    var picture: Data? { data(of: .png).first }
+
     fileprivate func data(of type: UTType) -> [Data] {
         items.compactMap { item in item.first { $0.type == type.identifier }?.data }
     }
@@ -35,7 +39,6 @@ struct Clip: Identifiable, Codable, Equatable, Sendable {
     let title: String
     let thumbnail: Data?
     let digest: Data
-    let types: [String]
     let size: Int
     let source: String?
     var copiedAt: Date
@@ -54,7 +57,7 @@ extension Clip {
         let kind: Kind, title: String, copied: Data
         var thumbnail: Data?
         let files = contents.strings(of: .fileURL).compactMap(URL.init(string:))
-        let text = contents.strings(of: .utf8PlainText).joined(separator: "\n")
+        let text = contents.text
         if let first = files.first {
             kind = .files(files)
             title = first.lastPathComponent
@@ -73,7 +76,7 @@ extension Clip {
             kind = .link(link)
             title = address[...].withoutScheme
             copied = Data(link.absoluteString.utf8)
-        } else if let png = contents.data(of: .png).first, let picture = Picture(png) {
+        } else if let png = contents.picture, let picture = Picture(png) {
             kind = .image(width: picture.width, height: picture.height)
             title = "Image"
             copied = png
@@ -82,8 +85,7 @@ extension Clip {
             return nil
         }
         self.init(kind: kind, title: String(title.prefix(Self.titleLength)), thumbnail: thumbnail,
-                  digest: Data(SHA256.hash(data: copied)), types: contents.items.count == 1 ? contents.items[0].map(\.type) : [],
-                  size: contents.size, source: source, copiedAt: date)
+                  digest: Data(SHA256.hash(data: copied)), size: contents.size, source: source, copiedAt: date)
     }
 }
 

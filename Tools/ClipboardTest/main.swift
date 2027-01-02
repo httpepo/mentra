@@ -263,7 +263,7 @@ let scratch = URL(fileURLWithPath: temporary).appending(path: "clipboard-test-\(
 try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
 
 func clip(_ text: String, size: Int = 1) -> Clip {
-    Clip(kind: .text(lines: 1), title: text, thumbnail: nil, digest: Data(text.utf8), types: [], size: size, source: nil, copiedAt: .now)
+    Clip(kind: .text(lines: 1), title: text, thumbnail: nil, digest: Data(text.utf8), size: size, source: nil, copiedAt: .now)
 }
 
 func contents(_ text: String) -> ClipContents {

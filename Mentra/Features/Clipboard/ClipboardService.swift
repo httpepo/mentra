@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import Synchronization
+import UniformTypeIdentifiers
 
 extension Prefs {
     static let clipboardEnabled = PrefKey("clipboard.enabled", false)
@@ -105,17 +106,27 @@ final class ClipboardService {
     }
 
     func dragProvider(for clip: Clip) -> NSItemProvider {
-        if case .files(let files) = clip.kind { return NSItemProvider(contentsOf: files[0]) ?? NSItemProvider() }
+        switch clip.kind {
+        case .files(let files):
+            return NSItemProvider(contentsOf: files[0]) ?? NSItemProvider()
+        case .link(let url):
+            let provider = NSItemProvider(object: url as NSURL)
+            provider.registerObject(url.absoluteString as NSString, visibility: .all)
+            return provider
+        case .text:
+            return provider(of: .utf8PlainText, for: clip) { Data($0.text.utf8) }
+        case .image:
+            let provider = provider(of: .png, for: clip) { $0.picture }
+            provider.suggestedName = clip.title
+            return provider
+        }
+    }
+
+    private func provider(of type: UTType, for clip: Clip, _ data: @escaping @Sendable (ClipContents) -> Data?) -> NSItemProvider {
         let provider = NSItemProvider()
-        if case .image = clip.kind { provider.suggestedName = clip.title }
-        for type in clip.types {
-            provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { [vault] deliver in
-                Task.detached {
-                    let contents = await vault.contents(of: clip.id)
-                    deliver(contents?.items.first?.first { $0.type == type }?.data, nil)
-                }
-                return nil
-            }
+        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { [vault] deliver in
+            Task.detached { deliver(await vault.contents(of: clip.id).flatMap(data), nil) }
+            return nil
         }
         return provider
     }

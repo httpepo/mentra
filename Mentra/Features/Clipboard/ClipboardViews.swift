@@ -110,7 +110,7 @@ private struct ClipRow: View {
         .accessibilityAction(named: pinTitle, togglePin)
         .accessibilityAction(named: "Remove", remove)
 
-        if clip.types.isEmpty { row } else { row.onDrag { service.dragProvider(for: clip) } }
+        if clip.kind.canBeDragged { row.onDrag { service.dragProvider(for: clip) } } else { row }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -231,6 +231,10 @@ private struct ClipboardFooter: View {
 }
 
 private extension Clip.Kind {
+    var canBeDragged: Bool {
+        if case .files(let files) = self { files.count == 1 } else { true }
+    }
+
     var detail: String? {
         switch self {
         case .text(let lines): lines > 1 ? "\(lines.formatted()) lines" : nil

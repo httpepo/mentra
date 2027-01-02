@@ -139,6 +139,10 @@ A missing key is not the same as a failing keychain. Without the key nobody can 
 
 The island's panel takes the keyboard only for a form of its own, so the app in front keeps its cursor while you click a copy. Mentra puts the contents on the pasteboard and then presses Command-V. An app gets the number of a key, not its letter, and V is key 9 on most layouts but key 47 on Dvorak. So `PasteKey` asks the current layout which key types V while Command is down. The list stays as it was until the island has closed, because the copy you clicked moves to the front.
 
+## A dragged text carries only its words
+
+SwiftUI adds the promise of a file to every drag that offers more than plain text and an address. A web view then waits for that file instead of inserting the words, and Mail composes its messages in a web view. So a drag of text offers the plain text, and a drag of a link offers the address. A click on the copy pastes the text with its formatting. A picture keeps the promise, because Finder takes a picture only as a file. A copy of several files has no drag, because SwiftUI carries one item at a time.
+
 ## Features own their folders
 
 Each feature in `Mentra/Features` owns its service, its views, its payload types and its preferences:
