@@ -157,6 +157,7 @@ final class ClipboardService {
     private func updateWatch() {
         let app = Self.isPrivate ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         Task { if config.isEnabled { await board.watch(frontApp: app) } else { await board.rest() } }
+        askWhetherBoardIsRefused()
     }
 
     func frontAppChanged(to app: String?) {
