@@ -43,6 +43,8 @@ final class Permissions {
     static let didRefresh = Notification.Name("app.mentra.permissionsDidRefresh")
 
     @ObservationIgnored var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    @ObservationIgnored var doubleClick = Duration.seconds(1)
+    @ObservationIgnored private var clicks: [Permission.ID: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var asked: Set<Permission.ID> = []
     @ObservationIgnored private var slow: [Permission.ID: SlowAnswer] = [:]
     @ObservationIgnored private var controlList: ControlListObserver?
@@ -53,6 +55,9 @@ final class Permissions {
         var status = PermissionStatus.notAsked
         var lastLook = 0
         var answeredLook = 0
+        var lookedAt = ContinuousClock.now
+
+        var isFresh: Bool { lookedAt.duration(to: .now) < .seconds(1) }
     }
 
     private init() {
@@ -73,11 +78,12 @@ final class Permissions {
         case .quick(let read):
             return read()
         case .slow:
-            if slow[permission.id] == nil {
-                slow[permission.id] = SlowAnswer(permission: permission)
+            let known = slow[permission.id]
+            if known?.isFresh != true {
+                slow[permission.id, default: SlowAnswer(permission: permission)].lookedAt = .now
                 Task { await look(at: permission) }
             }
-            return slow[permission.id]?.status ?? .notAsked
+            return known?.status ?? .notAsked
         }
     }
 
@@ -95,6 +101,7 @@ final class Permissions {
         guard case .slow(let read) = permission.source else { return status(of: permission) }
         var answer = slow[permission.id] ?? SlowAnswer(permission: permission)
         answer.lastLook += 1
+        answer.lookedAt = .now
         slow[permission.id] = answer
         let look = answer.lastLook
         let status = await Task.detached(priority: .userInitiated) { read() }.value
@@ -109,6 +116,8 @@ final class Permissions {
         #if DEBUG
         if let pretended = pretended[permission.id] { return allowPretended(permission, pretended) }
         #endif
+        let now = ContinuousClock.now
+        if let last = clicks.updateValue(now, forKey: permission.id), last.duration(to: now) < doubleClick { return }
         switch await look(at: permission) {
         case .allowed:
             break

@@ -28,7 +28,8 @@ final class FakeMac {
         }
     })
 
-    func click() async {
+    func click(atOnce isDoubleClick: Bool = false) async {
+        Permissions.shared.doubleClick = isDoubleClick ? .seconds(1) : .zero
         Permissions.shared.open = { self.events.append($0.absoluteString.hasSuffix("?\(self.page)") ? "opens its page" : "opens \($0)") }
         let click = Task { await Permissions.shared.allow(permission) }
         if case .leftOpen = dialog {
@@ -123,6 +124,12 @@ let expectations: [(claim: String, check: Check)] = [
         await mac.click()
         return [("asks once, then opens its page", mac.events == ["asks", "opens its page"])]
     }),
+    ("A double-click asks once and opens nothing beside the dialog", {
+        let mac = FakeMac(.notAsked, dialog: .leftOpen)
+        await mac.click(atOnce: true)
+        await mac.click(atOnce: true)
+        return [("only asks", mac.events == ["asks"])]
+    }),
     ("A dialog that nobody answers does not block the next click", {
         let mac = FakeMac(.notAsked, dialog: .leftOpen)
         await mac.click()
@@ -153,6 +160,24 @@ let expectations: [(claim: String, check: Check)] = [
         try? await Task.sleep(for: .milliseconds(60))
         await screen.settle()
         return [("denied before", before == .denied), ("allowed after", screen.shown == .allowed)]
+    }),
+    ("A slow permission is asked again when a screen opens, because the island never makes Mentra active", {
+        let service = SlowService((.denied, 0), (.allowed, 0)), mac = FakeMac(.notAsked, source: .slow { service.answer() })
+        let first = Screen(mac.permission)
+        try? await Task.sleep(for: .milliseconds(1100))
+        await first.settle()
+        let before = first.shown, second = Screen(mac.permission)
+        try? await Task.sleep(for: .milliseconds(60))
+        await second.settle()
+        return [("denied at first", before == .denied), ("allowed when opened again", second.shown == .allowed)]
+    }),
+    ("A screen that draws often asks a slow question once a second at most", {
+        let service = SlowService((.denied, 0)), mac = FakeMac(.notAsked, source: .slow { service.answer() })
+        for _ in 0..<30 {
+            _ = mac.permission.status
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return [("one question", service.questions == 1)]
     }),
     ("A late answer does not replace a newer one", {
         let service = SlowService((.denied, 0.2), (.allowed, 0)), mac = FakeMac(.notAsked, source: .slow { service.answer() })
