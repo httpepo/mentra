@@ -102,6 +102,7 @@ struct AgentSession: Equatable, Identifiable {
     }
 
     let id: String
+    fileprivate(set) var name: String?
     private(set) var cwd: String?
     private(set) var terminal: AgentTerminal
     private(set) var phase: Phase
@@ -200,9 +201,12 @@ extension AgentSession {
         }
     }
 
-    var project: String {
+    var title: String { name ?? project }
+
+    private var project: String {
         guard let cwd else { return "Claude Code" }
-        let name = (cwd as NSString).lastPathComponent
+        let folder = cwd.components(separatedBy: "/.claude/worktrees/")[0]
+        let name = (folder as NSString).lastPathComponent
         return name.isEmpty ? cwd : name
     }
 
@@ -236,6 +240,10 @@ struct AgentBoard: Equatable {
         } else {
             sessions[event.sessionID] = AgentSession(firstEvent: event)
         }
+    }
+
+    mutating func rename(_ names: [AgentSession.ID: String]) {
+        for (id, name) in names { sessions[id]?.name = name }
     }
 
     func pruned(at now: Date) -> AgentBoard {

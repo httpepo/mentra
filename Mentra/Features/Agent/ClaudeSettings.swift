@@ -15,6 +15,21 @@ struct ClaudeSettings {
         return FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
+    private struct OpenSession: Decodable {
+        let sessionId: String
+        let name: String
+        let nameSource: String?
+    }
+
+    func sessionNames() -> [AgentSession.ID: String] {
+        let folder = directory.appendingPathComponent("sessions", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let sessions = files.filter { $0.pathExtension == "json" }
+            .compactMap { try? JSONDecoder().decode(OpenSession.self, from: Data(contentsOf: $0)) }
+            .filter { $0.nameSource != "derived" }
+        return Dictionary(sessions.map { ($0.sessionId, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
     func coverage() throws -> Coverage {
         try Self.coverage(of: read())
     }

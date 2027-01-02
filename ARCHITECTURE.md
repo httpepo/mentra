@@ -153,6 +153,16 @@ The page forgets a click 0.4 s after the island closes. When the pointer comes b
 
 SwiftUI adds the promise of a file to every drag that offers more than plain text and an address. A web view then waits for that file instead of inserting the words, and Mail composes its messages in a web view. So a drag of text offers the plain text, and a drag of a link offers the address. A click on the copy pastes the text with its formatting. A picture keeps the promise, because Finder takes a picture only as a file. A copy of several files has no drag, because SwiftUI carries one item at a time.
 
+## A session's name comes from Claude Code's list of open sessions
+
+The Claude app gives each new session a worktree with a random name, such as `epic-mclaren-070985`, and names the session after the first message. Up to 1.8.1 a row of the Agents page showed the last folder of the path, so it showed the random name.
+
+Claude Code keeps a JSON file for each open session in `~/.claude/sessions`, with the session's ID and name. `ClaudeSettings.sessionNames()` reads them after each hook event and every 10 seconds. So a row shows the name during the first turn, and follows a rename. Ten files take 0.3 ms.
+
+Claude Code does not document these files. If they change, a row shows the folder of the project, which is the part of the path before `/.claude/worktrees/`. A session without a name shows that folder too. Claude Code lists such a session under a name that it made up from the folder, with the source `derived`, and Mentra skips it.
+
+Claude Code documents a `session_title` in the `SessionStart` and `UserPromptSubmit` events. But it comes only with a message, so the whole first turn would show the folder. The transcripts hold the name too, and Mentra never reads them.
+
 ## Features own their folders
 
 Each feature in `Mentra/Features` owns its service, its views, its payload types and its preferences:

@@ -93,9 +93,9 @@ private struct AgentSessionRow: View {
             indicator
                 .frame(width: 20)
             if dense {
-                HStack(spacing: 8) { project; label }
+                HStack(spacing: 8) { title; label }
             } else {
-                VStack(alignment: .leading, spacing: 2) { project; label }
+                VStack(alignment: .leading, spacing: 2) { title; label }
             }
             Spacer(minLength: 8)
             elapsed
@@ -120,8 +120,8 @@ private struct AgentSessionRow: View {
             .map { FileManager.default.displayName(atPath: $0.path) }
     }
 
-    private var project: some View {
-        Text(session.project)
+    private var title: some View {
+        Text(session.title)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
     }
@@ -214,7 +214,7 @@ struct AgentSettingsPane: View {
             }
 
             Section("Privacy") {
-                Text("From Claude Code's hook events, Mentra uses only the session, its folder, and the tool or file in use. It never reads your terminal or your transcripts. Events stay on this Mac, and Mentra deletes each one as soon as it reads it.")
+                Text("From Claude Code, Mentra uses only the session, its name and folder, and the tool or file in use. It never reads your terminal or your transcripts. Hook events stay on this Mac, and Mentra deletes each one as soon as it reads it.")
                     .foregroundStyle(SettingsPalette.note)
             }
         }
