@@ -100,7 +100,7 @@ private struct ShelfTile: View {
     }
 }
 
-private struct ShelfButtonStyle: ButtonStyle {
+struct ShelfButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 11, weight: .semibold))

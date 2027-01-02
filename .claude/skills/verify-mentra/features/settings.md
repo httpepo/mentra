@@ -1,6 +1,6 @@
 # Settings window
 
-Mentra's settings are an ordinary window with a sidebar of ten panes. It opens from the menu bar icon, from a right-click on the island, on the first launch, and when the user opens Mentra again while it runs. Closing it hides it, and it comes back on the pane it showed.
+Mentra's settings are an ordinary window with a sidebar of twelve panes. It opens from the menu bar icon, from a right-click on the island, on the first launch, and when the user opens Mentra again while it runs. Closing it hides it, and it comes back on the pane it showed.
 
 ## Sub-features
 
@@ -23,7 +23,7 @@ Preconditions:
 - A run launched with `mentra-verify launch --seed music.source -string spotify`, and `mentra-verify doctor` exits 0.
 - `mentra-verify expect idle 45` succeeds.
 
-- **Open a pane (debug stand-in for the menu item).** Run `mentra-verify cmd "settings general"`, wait a second, and run `mentra-verify shot settings-open settings`. The picture shows **General** lit in the sidebar and the sections **Behavior**, **Display** and **Notch Size**. The other panes are `music`, `equalizer`, `overlays`, `lockScreen`, `faceUnlock`, `calendar`, `weather`, `shelf`, `agents` and `about`.
+- **Open a pane (debug stand-in for the menu item).** Run `mentra-verify cmd "settings general"`, wait a second, and run `mentra-verify shot settings-open settings`. The picture shows **General** lit in the sidebar and the sections **Behavior**, **Display** and **Notch Size**. The other panes are `music`, `equalizer`, `overlays`, `lockScreen`, `faceUnlock`, `calendar`, `weather`, `shelf`, `clipboard`, `agents` and `about`.
 - **Nothing leaks onto the island.** With the window open on General, run `mentra-verify shot settings-outline-default`. The size is the one of `mentra-verify shot` before the window opened, such as `island=194x24`, and the picture shows no red.
 - **Red Outline on (debug stand-in for the switch).** Run `mentra-verify cmd "pref island.showNotchOutline true"`, wait half a second, and run `mentra-verify shot settings-switch-on settings` and `mentra-verify shot settings-outline-on`. The switch beside **Red Outline** is on. The island is wider, such as `island=202x24`, because the outline runs around it in red.
 - **Close (real path for the close button's action).** Run `mentra-verify cmd "settings close"`, wait a second, and run `mentra-verify windows settings-closed`. The line with `role=window` reads `onscreen=0`. Run `mentra-verify shot settings-outline-closed`. The outline is still there, because its switch is on.

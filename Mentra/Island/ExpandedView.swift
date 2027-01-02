@@ -17,6 +17,7 @@ struct ExpandedView: View {
                 case .weather: WeatherPage(service: model.hub.weather)
                 case .agent: AgentPage(service: model.hub.agent)
                 case .shelf: ShelfPage(service: model.hub.shelf)
+                case .clipboard: ClipboardPage(service: model.hub.clipboard, close: model.collapse)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

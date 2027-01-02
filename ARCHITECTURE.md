@@ -103,6 +103,56 @@ Two earlier versions asked `NSDataDetector` for the day and repaired its answer.
 
 A meal or a part of the day settles an hour that names neither AM nor PM: `Jantar às 8` is at 8 PM, and `Flight tomorrow morning at 6` at 6 AM. Without one, `às 3` and `at 3` are in the afternoon, and `3h` follows the 24-hour clock. An hour that has already passed today moves to the evening, so `Ligar às 8` typed at 5 PM is at 8 PM. Some words are a day only at times. `Reunião segunda com Ana` is on Monday, and `Segunda via do RG` is a title. In `5/1`, the region of the Mac says which number is the day. If that region puts the month first, a sentence that is not in English still puts the day first. The form shows what Mentra understood before it adds the event. `Tools/test-typed-events.sh` holds the sentences that must keep working, and reads them as if on each of the next 31 days. Some mistakes show only on some dates: `Meeting Saturday 2 to 3pm` was read as Saturday the 2nd, but only in a week whose Saturday was the 2nd.
 
+## A copy is read once it holds still
+
+macOS sends no notice when you copy something, so `ClipboardBoard` asks the system pasteboard for its change count twice a second. That costs 0.05% of a core. Everything else happens only after the count has changed.
+
+The app that owns a copy can take seconds to hand over its data. So all reading and writing runs in an actor with a serial queue of its own, as for the calendar. That actor has to be the only one to touch the clipboard, because AppKit keeps one object for each pasteboard in a process, and two threads that use it at once crash the app. Only AppKit itself uses it elsewhere, on the main thread, while someone copies or pastes in a window of Mentra. That is why `tick()` does not look while Mentra is the active app. Once the next app comes to the front, the board reads what is on the clipboard then.
+
+The form for a new event is the one exception. It takes the keyboard while another app stays the active one, so the board goes on looking while someone types there. Asking for the change count is safe: 1.3 million questions beside constant use of the same object never crashed, and only reading types or data did. So only a copy or a paste in that form could collide, and only within the milliseconds in which the board reads a copy.
+
+An app raises the count when it clears the pasteboard. Then it writes its types one after another, and the count stays as it is. A look in between finds half of a copy, or a password without the mark that says so. AppKit can also show the old types for a few milliseconds after a clear. So the board reads a copy only after its types have stayed the same for 0.1 s, and drops what it read if they changed meanwhile. It goes on comparing them for two seconds, and takes the copy back when a mark arrives late.
+
+`ClipPolicy` lists what Mentra must never record: the marks described on nspasteboard.org, the mark of a copy that comes from an iPhone, and the password apps. A copy belongs to the app that was in front when the board noticed it. When another app comes to the front, the board looks first and notes the new app afterwards. Otherwise a password copied right before the switch would count as a copy of the next app.
+
+Some secrets carry no mark. Apple's Passwords gives its copies 60 s to live instead, and Safari and Chrome give the copies of a private window a few minutes. macOS knows that such copies belong in no history, and `NSPasteboard` says so in a private call, `_shouldExcludeFromHistory`. The board treats a yes as a mark. If a later macOS drops the call, the list still holds. A password manager inside a browser is a web page, which cannot set a mark. Chrome names the page that a copy came from, so the board skips the pages of extensions. In a browser that names no page, Mentra cannot tell such a password from any other text.
+
+An empty pasteboard means that an app is about to write, or that it wiped what was there. Screen sharing and virtual machines can need seconds to write what was copied on the other computer. So only a pasteboard that stays empty for five seconds counts as wiped. Some password managers write an empty text instead, and that counts at once. The board then takes back the copy right before the wipe and no other. It takes nothing back when that was a copy it had skipped or never seen, or one that Mentra had put there itself.
+
+A copied item can offer text and a picture at once. Plain text with RTF or HTML beside it wins, because spreadsheets and word processors add a picture of what they copy. A picture with only an address, only HTML or only blank text beside it stays a picture, because browsers and editors add those to an image.
+
+macOS can ask the user before an app reads the clipboard. The board reads while `accessBehavior` is `.alwaysAllow` or `.default`. With `.default`, macOS asks at most once, and lists Mentra in System Settings only after that. In every other case the board reads nothing, and **Settings > Clipboard** says so.
+
+## A copied file is never opened
+
+A copy of a file is its address. `FileManager.displayName(atPath:)`, `NSWorkspace.icon(forFile:)` and some resource values of a `URL` open the file to answer. In Documents, Desktop, Downloads, iCloud Drive or on a removable disk, macOS then asks whether Mentra may access the folder, although the person only copied something. A file on a server that does not answer would also block the main thread while its icon loads. So the title of a file is the last part of its address, and its icon is the one of its type. That costs one thing: an app shows the generic app icon. `Tools/test-clipboard.sh` records a file under a sandbox rule that kills the test at the first read.
+
+## The clipboard history is sealed file by file
+
+`ClipVault` keeps one file for each copy and a file `index` with the order, the titles and the pins. AES-GCM seals each file together with its name, so no file can pass for another. The key is an item in the login keychain. Mentra makes it when it saves the first copy, never before.
+
+The contents are written before the index that names them, and a file goes only after an index without it is on the disk. So a crash can leave a file that nothing names, and the next save deletes it. A crash cannot leave an index that names a missing file. Contents that could not be written, such as on a full disk, stay in memory. The saved index leaves them out, and every save tries them again.
+
+The folder and the key both belong to the bundle ID. A copy of Mentra with another bundle ID has a folder of its own. Otherwise it would find files without a key and write over them.
+
+A missing key is not the same as a failing keychain. Without the key nobody can open the files again, so Mentra starts over with the next copy. When the keychain fails for another reason, or the index does not open, the files may still be good. Mentra then leaves them alone and keeps new copies in memory until it quits. Settings says so, and **Delete All Copies…** starts over.
+
+`ClipboardService` changes the list on the main actor at once, also while the board waits for a slow app, and hands the vault its writes one after another. Reading the contents of a copy waits for the writes before it, so a copy can be pasted as soon as it shows.
+
+The same words copied again are one copy, with the newer formatting. A pinned copy is the exception and stays as it was pinned. The limit applies only while the history is on, so **Reset All Settings…**, which turns it off, deletes no copy.
+
+## A click pastes because the island never takes the focus
+
+The island's panel takes the keyboard only for a form of its own, so the app in front keeps its cursor while you click a copy. Mentra puts the contents on the pasteboard and then presses Command-V. An app gets the number of a key, not its letter, and V is key 9 on most layouts but key 47 on Dvorak. So `PasteKey` asks the current layout which key types V while Command is down. The list stays as it was until the island has closed, because the copy you clicked moves to the front.
+
+The board may be waiting for a slow app when you click. A paste that comes seconds later could land in another app. So a click has one second. After that nothing changes, no key is pressed, and the row says `Clipboard Busy`.
+
+The page forgets a click 0.4 s after the island closes. When the pointer comes back sooner, SwiftUI shows the same page again with its old state, and a page that still waits for an answer ignores every click.
+
+## A dragged text carries only its words
+
+SwiftUI adds the promise of a file to every drag that offers more than plain text and an address. A web view then waits for that file instead of inserting the words, and Mail composes its messages in a web view. So a drag of text offers the plain text, and a drag of a link offers the address. A click on the copy pastes the text with its formatting. A picture keeps the promise, because Finder takes a picture only as a file. A copy of several files has no drag, because SwiftUI carries one item at a time.
+
 ## Features own their folders
 
 Each feature in `Mentra/Features` owns its service, its views, its payload types and its preferences:
@@ -116,6 +166,7 @@ Each feature in `Mentra/Features` owns its service, its views, its payload types
 | `Calendar` | The day and month page, typed events, reminders, and the event in the closed island |
 | `Agent` | Coding agent activity from Claude Code hooks |
 | `Shelf` | Files dropped on the island, the Shelf page, the drop zones and AirDrop |
+| `Clipboard` | What you copied, its encrypted files, the Clipboard page and the key press that pastes |
 | `Equalizer` | Per-app EQ curves, applied through a Core Audio process tap |
 | `LockScreen` | The Now Playing card above the lock screen |
 | `FaceUnlock` | Face enrollment, the scan with liveness, and typing the password |
@@ -167,9 +218,9 @@ A press sends the same two commands from Mentra's own process, which needs no Au
 
 AppleScript serves the rest: favorites in Music, shuffle and repeat in Spotify, and the app chosen under **Source** while another app holds Now Playing. In that last case nothing publishes the app's modes, so the buttons keep the ones that showed last. AppleScript also turns shuffle on in Music when Mentra has Automation access. MediaRemote's command has to name songs or albums, while AppleScript leaves the kind of shuffle to the setting in Music. MediaRemote's LikeTrack is no substitute for a favorite, because in Music it means **Play More Like This**. Nobody has measured what Spotify publishes, so Mentra does not trust it yet.
 
-## Music credentials live in the login keychain
+## Credentials live in the login keychain
 
-The Last.fm session and shared secret, and the Apple Music developer token, are login keychain items. `KeychainItem` names each item's service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.lastfm`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.
+The Last.fm session and shared secret, the Apple Music developer token, and the key of the clipboard history are login keychain items. `KeychainItem` names each item's service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.lastfm`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.
 
 ## Mentra replaces itself only with the same app
 
@@ -210,3 +261,5 @@ On a notched display, a maximized window has the same frame as a full-screen win
 Debug builds listen for the distributed notification `app.mentra.debug` (`Mentra/App/DebugCommands.swift`). `Tools/mentra-debug.sh` sends commands that post sample overlays, expand or collapse the island, act out a file drag or drop, dump its state, or render it to a PNG with `ImageRenderer`. Rendering needs no screen-recording permission, so the island can be checked from a terminal.
 
 The music player has its own commands. `state` also reports the song that shows, its queue, its audio quality and transition, and the island's key focus. `queue play|remove N` and `queue move N M` call `NowPlayingService.perform`, as a click does, so the command takes the real MediaRemote path. They act only on the queue that `Tools/NowPlayingProbe` publishes, whose items are named `probe-…`. When the probe stops, the island shows the user's own player again, and a script must never change the user's Up Next. `queueview`, `key` and `upnext` show the queue, run a shortcut's action and post the Up Next card. `shuffle press` and `repeat press` run what the two buttons run, and `shuffle on|off` and `repeat off|all|one` what their right-click menu runs. All four act only while the probe plays. A copy that hides behind the desktop picture never runs AppleScript, so it cannot make macOS ask for Automation access. `transition` and `quality` make the shown song report an audible transition or an audio quality. They edit each report of the song until it changes, so a bridge line that arrives between two snapshots does not undo them.
+
+A Debug build with a bundle ID of its own, as the verification copy has, never sees the user's clipboard or keychain. It watches a pasteboard of its own, keeps its key in memory and never presses a key. There, `clipboard copy` writes to that pasteboard as another app would, and `clipboard front` names the app in front. Everything after that is the real path. The writing runs on the board's own queue, because one pasteboard object must not serve two threads.

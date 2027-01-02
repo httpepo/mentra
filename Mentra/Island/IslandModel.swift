@@ -2,7 +2,7 @@ import AppKit
 import Observation
 
 enum IslandPage: String, CaseIterable, Identifiable {
-    case nowPlaying, calendar, weather, agent, shelf
+    case nowPlaying, calendar, weather, agent, shelf, clipboard
     var id: Self { self }
 
     var title: String {
@@ -12,6 +12,7 @@ enum IslandPage: String, CaseIterable, Identifiable {
         case .weather: "Weather"
         case .agent: "Agents"
         case .shelf: "Shelf"
+        case .clipboard: "Clipboard"
         }
     }
 }
@@ -87,6 +88,7 @@ final class IslandModel {
         if hub.weather.config.isEnabled { pages.append(.weather) }
         if hub.agent.hasSessions { pages.append(.agent) }
         if hub.shelf.hasItems { pages.append(.shelf) }
+        if hub.clipboard.hasPage { pages.append(.clipboard) }
         return pages
     }
 

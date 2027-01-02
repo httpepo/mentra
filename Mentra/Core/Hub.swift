@@ -9,6 +9,7 @@ final class Hub {
     let agent: AgentService
     let weather: WeatherService
     let shelf: ShelfService
+    let clipboard: ClipboardService
     let calendar: CalendarService
     let lock: LockStateMonitor
     let lockScreen: LockScreenService
@@ -26,6 +27,7 @@ final class Hub {
         agent = AgentService()
         weather = WeatherService()
         shelf = ShelfService()
+        clipboard = ClipboardService()
         calendar = CalendarService()
         let lock = LockStateMonitor()
         self.lock = lock
@@ -42,6 +44,7 @@ final class Hub {
         nowPlaying.start()
         agent.start()
         weather.start()
+        clipboard.start()
         calendar.start()
         lock.start()
         lockScreen.start()
