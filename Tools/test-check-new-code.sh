@@ -41,6 +41,12 @@ expect "$animation" 'the AutoMix commit of 1.2.0' a392010^ a392010
 expect "$animation" 'the Up Next commit of 1.2.0' 23e0cb8^ 23e0cb8
 expect "$animation" 'the agent commit of 1.0.0' 371d001^ 371d001
 
+permission='permission handled outside Core/Permissions'
+expect "$permission" 'the location row of 1.0.0' 662efd7^ 662efd7
+expect "$permission" 'the Apple Music button of 1.0.0' ee806a3^ ee806a3
+expect "$permission" 'the calendar access row of 1.5.0' 5e14dc6^ 5e14dc6
+expect "$permission" 'the Grant Access button that 1.8.0 copied' 3feaa96^ 3feaa96
+
 canvas='/// The window canvas: room for the largest island'
 expect_change "$comment" 'an old comment with new words' Metrics.swift \
   "$canvas, its top curves and its shadow." "$canvas, its top curves and the overshoot as it opens."
@@ -59,6 +65,17 @@ expect_change nothing 'animations that end' $view 'Image(systemName: "bolt")' \
   'Image(systemName: "bolt").symbolEffect(.bounce, value: count)\nTimelineView(.everyMinute) { _ in }'
 expect_change nothing 'an old animation with another pace' $view \
   'TimelineView(.animation(minimumInterval: 0.25)) { _ in }' 'TimelineView(.animation(minimumInterval: 1.0 / 3)) { _ in }'
+
+pane=Mentra/Features/Dictation/DictationPane.swift
+expect_change "$permission" 'a new permission asked for in its own pane' $pane 'Form { }' \
+  'Form { Button("Turn On") { AVCaptureDevice.requestAccess(for: .audio) { _ in } } }'
+expect_change "$permission" 'a status with words of its own' $pane 'Form { }' 'Form { LabeledContent("Microphone") { Text("Not Allowed") } }'
+expect_change "$permission" 'a button with words of its own' $pane 'Form { }' 'Form { Button("Allow Microphone…") { service.ask() } }'
+expect_change "$permission" 'a page of System Settings opened by hand' $pane 'Form { }' \
+  'Form { Link("Settings", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!) }'
+expect_change nothing 'a new permission in the shared row' $pane 'Form { }' 'Form { PermissionRow(.microphone) }'
+expect_change nothing 'a new permission declared in its place' Mentra/Core/Permissions/KnownPermissions.swift 'extension Permission { }' \
+  'extension Permission { static let microphone = Permission("Microphone", page: "Privacy_Microphone", read: { .notAsked }, ask: { }) }'
 
 approval='let size = 3 // owner-approved: a linter reads this line, until'
 expect_change nothing 'an approval that still holds' Size.swift 'let size = 3' "$approval 2999-12-31, by Pepo"
