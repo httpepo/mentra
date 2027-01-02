@@ -1,0 +1,199 @@
+import AppKit
+import Observation
+import Synchronization
+
+extension Prefs {
+    static let clipboardEnabled = PrefKey("clipboard.enabled", false)
+    static let clipboardLimit = PrefKey("clipboard.limit", 50)
+}
+
+struct ClipboardConfig: Equatable {
+    var isEnabled: Bool
+    var limit: Int
+
+    static var current: ClipboardConfig {
+        ClipboardConfig(isEnabled: Prefs.get(Prefs.clipboardEnabled), limit: max(Prefs.get(Prefs.clipboardLimit), 1))
+    }
+}
+
+enum PasteOutcome {
+    case pasted, copied, gone
+}
+
+@MainActor
+@Observable
+final class ClipboardService {
+    private(set) var config = ClipboardConfig.current
+    private(set) var history = ClipHistory()
+    private(set) var isLocked = false
+    private(set) var isRefused = false
+
+    @ObservationIgnored let board: ClipboardBoard
+    @ObservationIgnored private let vault: ClipVault
+    @ObservationIgnored private var isOpen = false
+    @ObservationIgnored private var lastCopied: Clip.ID?
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = support.appendingPathComponent("Mentra/clipboard", isDirectory: true)
+        if Self.isPrivate {
+            board = ClipboardBoard(NSPasteboard.Name("\(Bundle.main.bundleIdentifier ?? "Mentra").clipboard"))
+            vault = ClipVault(folder: folder, key: .inMemory())
+        } else {
+            board = ClipboardBoard(.general)
+            vault = ClipVault(folder: folder, key: .inKeychain(KeychainItem(service: "clipboard", account: "key",
+                                                                            label: "Mentra Clipboard Key")))
+        }
+    }
+
+    #if DEBUG
+    static let isPrivate = Bundle.main.bundleIdentifier != "app.mentra.Mentra"
+    #else
+    static let isPrivate = false
+    #endif
+
+    var hasPage: Bool { config.isEnabled && !history.clips.isEmpty }
+
+    var canPaste: Bool { !Self.isPrivate && PasteKey.isAllowed }
+
+    func start() {
+        guard observers.isEmpty else { return }
+        observe(.default, UserDefaults.didChangeNotification) { service, _ in service.apply(.current) }
+        if !Self.isPrivate {
+            observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification) { service, note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                service.frontAppChanged(to: app?.bundleIdentifier)
+            }
+        }
+        Task {
+            history = await vault.open()
+            isLocked = await vault.isLocked
+            isOpen = true
+            updateWatch()
+            for await event in board.events { take(event) }
+        }
+    }
+
+    func paste(_ id: Clip.ID) async -> PasteOutcome {
+        let outcome = await copy(id)
+        guard outcome == .copied, canPaste else { return outcome }
+        PasteKey.press()
+        return .pasted
+    }
+
+    func copy(_ id: Clip.ID) async -> PasteOutcome {
+        await lastWrite?.value
+        guard let clip = history[id], let contents = await vault.contents(of: id) else { return .gone }
+        await board.put(contents, from: clip.source)
+        change { $0.use(id, at: .now) }
+        return .copied
+    }
+
+    func setPinned(_ isPinned: Bool, _ id: Clip.ID) {
+        change { if isPinned { $0.pin(id) } else { $0.unpin(id) } }
+    }
+
+    func remove(_ id: Clip.ID) { change { $0.remove(id) } }
+
+    func clearRecent() { change { $0.clearRecent() } }
+
+    func deleteAll() {
+        history = ClipHistory()
+        write { await $0.deleteAll() }
+    }
+
+    func dragProvider(for clip: Clip) -> NSItemProvider {
+        if case .files(let files) = clip.kind { return NSItemProvider(contentsOf: files[0]) ?? NSItemProvider() }
+        let provider = NSItemProvider()
+        if case .image = clip.kind { provider.suggestedName = clip.title }
+        for type in clip.types {
+            provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { [vault] deliver in
+                Task.detached {
+                    let contents = await vault.contents(of: clip.id)
+                    deliver(contents?.items.first?.first { $0.type == type }?.data, nil)
+                }
+                return nil
+            }
+        }
+        return provider
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name,
+                         _ handler: @escaping @MainActor (ClipboardService, Notification) -> Void) {
+        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { if let self { handler(self, note) } }
+        })
+    }
+
+    private func apply(_ new: ClipboardConfig) {
+        guard new != config else { return }
+        let isSwitched = new.isEnabled != config.isEnabled
+        config = new
+        guard isOpen else { return }
+        if isSwitched { updateWatch() }
+        change { _ in }
+    }
+
+    private func updateWatch() {
+        let app = Self.isPrivate ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        Task { if config.isEnabled { await board.watch(frontApp: app) } else { await board.rest() } }
+    }
+
+    func frontAppChanged(to app: String?) {
+        Task { await board.frontAppChanged(to: app) }
+    }
+
+    private func take(_ event: ClipboardBoard.Event) {
+        switch event {
+        case .copied(let clip, let contents):
+            guard config.isEnabled else { return }
+            isRefused = false
+            var next = history
+            let id = next.add(clip, limit: config.limit)
+            lastCopied = id
+            write { await $0.store(contents, for: id) }
+            change { $0 = next }
+        case .wiped:
+            if let lastCopied { change { $0.forget(lastCopied) } }
+        case .refused:
+            isRefused = true
+        }
+    }
+
+    private func change(_ edit: (inout ClipHistory) -> Void) {
+        var next = history
+        edit(&next)
+        next.trim(to: config.limit)
+        guard next != history else { return }
+        history = next
+        write { [next] in await $0.save(next) }
+    }
+
+    private func write(_ work: @escaping @Sendable (ClipVault) async -> Void) {
+        let earlier = lastWrite
+        lastWrite = Task { [vault] in
+            await earlier?.value
+            await work(vault)
+            let isLocked = await vault.isLocked
+            if isLocked != self.isLocked { self.isLocked = isLocked }
+        }
+    }
+}
+
+private extension VaultKey {
+    static func inKeychain(_ item: KeychainItem) -> VaultKey {
+        VaultKey(load: { try item.load() }, save: { try item.store($0) }, delete: { item.delete() })
+    }
+
+    static func inMemory() -> VaultKey {
+        let key = MemoryKey()
+        return VaultKey(load: { key.data.withLock { $0 } }, save: { data in key.data.withLock { $0 = data } },
+                        delete: { key.data.withLock { $0 = nil } })
+    }
+
+    private final class MemoryKey: Sendable {
+        let data = Mutex<Data?>(nil)
+    }
+}

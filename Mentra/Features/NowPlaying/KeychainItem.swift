@@ -6,18 +6,18 @@ struct KeychainItem: Sendable {
     let account: String
     let label: String
 
-    func read() -> String? {
+    func load() throws -> Data? {
         var query = item
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status != errSecSuccess, status != errSecItemNotFound { NSLog("Mentra: reading \(label) failed: \(status)") }
-        return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
+        return data
     }
 
-    func save(_ value: String) {
-        let data = Data(value.utf8)
+    func store(_ data: Data) throws {
         var status = SecItemUpdate(item as CFDictionary, [kSecValueData: data] as CFDictionary)
         if status == errSecItemNotFound {
             var add = item
@@ -25,7 +25,20 @@ struct KeychainItem: Sendable {
             add[kSecAttrLabel] = label
             status = SecItemAdd(add as CFDictionary, nil)
         }
-        if status != errSecSuccess { NSLog("Mentra: saving \(label) failed: \(status)") }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+    }
+
+    func read() -> String? {
+        do {
+            return try load().flatMap { String(data: $0, encoding: .utf8) }
+        } catch {
+            NSLog("Mentra: reading \(label) failed: \(error)")
+            return nil
+        }
+    }
+
+    func save(_ value: String) {
+        do { try store(Data(value.utf8)) } catch { NSLog("Mentra: saving \(label) failed: \(error)") }
     }
 
     func delete() {
