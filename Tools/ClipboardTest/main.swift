@@ -10,6 +10,7 @@ enum Act: Codable {
     case copyFiles([URL])
     case copyAndMarkLater(String, mark: String, pause: Double)
     case clearAndCopyLater(String, pause: Double)
+    case copyForAMinute(String)
     case clear
     case paste
 
@@ -55,6 +56,10 @@ enum Act: Codable {
         case .clearAndCopyLater(let text, let pause):
             board.clearContents()
             Thread.sleep(forTimeInterval: pause)
+            board.setString(text, forType: .string)
+        case .copyForAMinute(let text):
+            board.clearContents()
+            board.perform(NSSelectorFromString("_setExpirationDate:"), with: Date(timeIntervalSinceNow: 60))
             board.setString(text, forType: .string)
         case .clear:
             board.clearContents()
@@ -147,8 +152,8 @@ final class Desk {
     private var events: [Event] = []
     private var following: Task<Void, Never>?
 
-    init(front app: String? = "com.apple.Safari") async {
-        board = ClipboardBoard(name)
+    init(front app: String? = "com.apple.Safari", sizeLimit: Int = 1_000_000) async {
+        board = ClipboardBoard(name, sizeLimit: sizeLimit)
         self.app = app
         following = Task { [board, weak self] in
             for await event in board.events { self?.events.append(event) }
@@ -207,6 +212,12 @@ final class Desk {
         await board.rest()
         following?.cancel()
         NSPasteboard(name: name).releaseGlobally()
+    }
+}
+
+extension ClipboardBoard {
+    func put(_ contents: ClipContents, from source: String?) {
+        _ = put(contents, from: source, before: .now + .seconds(60))
     }
 }
 
@@ -284,7 +295,7 @@ func textIsRecordedOnce(_ findings: Findings) async throws {
     findings.equal(address.kind, .text(lines: 2), "kind")
     findings.equal(address.source, "com.apple.Safari", "source")
     try await Task.sleep(for: .seconds(1.2))
-    for blank in ["", "  \n\t ", "\u{FFFC}"] { try await desk.does(.copyText(blank)) }
+    for blank in ["  \n\t ", "\u{FFFC}"] { try await desk.does(.copyText(blank)) }
     try await desk.does(.copyText("after the blanks"))
     findings.equal(try await desk.nextCopy().clip.title, "after the blanks", "the next copy")
     await desk.leave()
@@ -344,8 +355,9 @@ func picturesBecomePNG(_ findings: Findings) async throws {
     _ = try await desk.nextCopy()
     let tiff = Flavor(type: NSPasteboard.PasteboardType.tiff.rawValue, data: picture(40, 20).tiffRepresentation!)
     let words = Flavor("A1\tB1", NSPasteboard.PasteboardType.string.rawValue), html = Flavor("<b>A1</b>", NSPasteboard.PasteboardType.html.rawValue)
+    let noWords = Flavor("\u{FFFC}", NSPasteboard.PasteboardType.string.rawValue)
     for (item, expected) in [([tiff, html], Clip.Kind.image(width: 40, height: 20)), ([words, tiff], .image(width: 40, height: 20)),
-                             ([words, html, tiff], .text(lines: 1))] {
+                             ([noWords, html, tiff], .image(width: 40, height: 20)), ([words, html, tiff], .text(lines: 1))] {
         try await desk.does(.copy([item]))
         findings.equal(try await desk.nextCopy().clip.kind, expected, "kind of \(item.map(\.type))")
     }
@@ -386,15 +398,12 @@ func sameWordsAreOneClip(_ findings: Findings) async throws {
         _ = history.add(try await desk.nextCopy().clip, limit: 50)
     }
     findings.equal(history.recent.map(\.title), ["first", "second"], "recent copies")
-    let first = history.recent.first?.id
     for copy in history.recent { history.pin(copy.id) }
+    let pins = history
     await desk.switchApp(to: "com.apple.Notes")
     try await desk.does(.copyText("first"))
-    let kept = history.add(try await desk.nextCopy().clip, limit: 50)
-    findings.equal(kept, first, "the id to store the newer contents under")
-    findings.equal(history.pinned.map(\.title), ["first", "second"], "pins")
-    findings.equal(history[kept]?.source, "com.apple.Notes", "the source of the newer copy")
-    findings.check(history.recent.isEmpty, "a pinned copy is also among the recent ones")
+    findings.check(history.add(try await desk.nextCopy().clip, limit: 50) == nil, "a plain copy of the same words asks to replace a pinned one")
+    findings.equal(history, pins, "the history after the same words were copied again")
     await desk.leave()
 }
 
@@ -402,8 +411,22 @@ func sameWordsAreOneClip(_ findings: Findings) async throws {
 func passwordsAreSkipped(_ findings: Findings) async throws {
     async let marked: Void = markedCopiesAreSkipped(findings)
     async let apps: Void = copiesOfPasswordAppsAreSkipped(findings)
+    async let browser: Void = privateWindowsAndExtensionsAreSkipped(findings)
     async let late: Void = aLateMarkTakesTheCopyBack(findings)
-    _ = try await (marked, apps, late)
+    _ = try await (marked, apps, browser, late)
+}
+
+@MainActor
+func privateWindowsAndExtensionsAreSkipped(_ findings: Findings) async throws {
+    let desk = await Desk(front: "com.google.Chrome")
+    func copied(_ text: String, on page: String) -> Act {
+        .copy([[Flavor(text, NSPasteboard.PasteboardType.string.rawValue), Flavor(page, "org.chromium.source-url")]])
+    }
+    try await desk.does(.copyForAMinute("copied in a private window"))
+    try await desk.does(copied("a password", on: "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html"))
+    try await desk.does(copied("words on a page", on: "https://example.com/"))
+    findings.equal(try await desk.nextCopy().clip.title, "words on a page", "the first recorded copy")
+    await desk.leave()
 }
 
 @MainActor
@@ -412,6 +435,7 @@ func markedCopiesAreSkipped(_ findings: Findings) async throws {
     for mark in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
                  "de.petermaurer.TransientPasteboardType", "com.typeit4me.clipping", "Pasteboard generator type",
                  "com.agilebits.onepassword", "com.apple.is-remote-clipboard"] {
+        findings.check(ClipPolicy.skips(types: [mark], from: nil), "a macOS that does not know \(mark) itself has it recorded")
         try await desk.does(.copyText("marked with \(mark)", marked: mark))
     }
     try await desk.does(.copyText("no mark"))
@@ -488,8 +512,54 @@ func wipedCopiesAreForgotten(_ findings: Findings) async throws {
     async let wiped: Void = aWipeTakesTheLastCopy(findings)
     async let late: Void = aLateCopyTakesNothing(findings)
     async let skipped: Void = aWipeOfASkippedCopyTakesNothing(findings)
+    async let unseen: Void = aWipeOfAnUnseenCopyTakesNothing(findings)
     async let own: Void = aWipeOfMentrasCopyTakesNothing(findings)
-    _ = try await (wiped, late, skipped, own)
+    async let blank: Void = emptyTextIsAWipe(findings)
+    _ = try await (wiped, late, skipped, unseen, own, blank)
+}
+
+private extension ClipboardBoard {
+    func copyAndClear(_ text: String, mark: String) {
+        board.clearContents()
+        board.setString(text, forType: .string)
+        board.setString("", forType: NSPasteboard.PasteboardType(mark))
+        board.clearContents()
+    }
+}
+
+@MainActor
+func aWipeOfAnUnseenCopyTakesNothing(_ findings: Findings) async throws {
+    let desk = await Desk()
+    try await desk.does(.copyText("kept"))
+    _ = try await desk.nextCopy()
+    await desk.board.copyAndClear("a secret that came and went", mark: "org.nspasteboard.ConcealedType")
+    await desk.look()
+    try await Task.sleep(for: .seconds(5.1))
+    await desk.look()
+    try await desk.does(.copyText("control"))
+    findings.equal(try await desk.nextCopy().clip.title, "control", "the event after the wipe of a copy that nobody saw")
+    await desk.leave()
+}
+
+@MainActor
+func emptyTextIsAWipe(_ findings: Findings) async throws {
+    let desk = await Desk()
+    for empty in ["", "\0"] {
+        try await desk.does(.copyText("secret"))
+        _ = try await desk.nextCopy()
+        try await desk.does(.copyText(empty))
+        let event = await desk.nextEvent()
+        if case .wiped = event {} else { findings.check(false, "\(empty.debugDescription) is no wipe: \(Surprise(got: event))") }
+    }
+    let shape = [Flavor("", NSPasteboard.PasteboardType.string.rawValue), Flavor("shape", "com.example.shape")]
+    for (act, what) in [(Act.copyText(" "), "a space"), (.copy([shape]), "a shape with empty text")] {
+        try await desk.does(.copyText("kept"))
+        _ = try await desk.nextCopy()
+        try await desk.does(act)
+        try await desk.does(.copyText("control"))
+        findings.equal(try await desk.nextCopy().clip.title, "control", "the event after \(what)")
+    }
+    await desk.leave()
 }
 
 @MainActor
@@ -499,7 +569,7 @@ func aWipeTakesTheLastCopy(_ findings: Findings) async throws {
     var last = Clip.ID()
     for text in ["older", "secret"] {
         try await desk.does(.copyText(text))
-        last = history.add(try await desk.nextCopy().clip, limit: 50)
+        last = history.add(try await desk.nextCopy().clip, limit: 50)!
     }
     try await desk.getsWiped()
     try await desk.does(.copyText("after the wipe"))
@@ -552,7 +622,7 @@ func aWipeOfMentrasCopyTakesNothing(_ findings: Findings) async throws {
 func limitsSpareThePins(_ findings: Findings) async throws {
     var history = ClipHistory()
     let pins = [clip("pin 1"), clip("pin 2")]
-    for pin in pins { history.pin(history.add(pin, limit: 3)) }
+    for pin in pins { history.pin(history.add(pin, limit: 3)!) }
     for number in 1...5 { _ = history.add(clip("\(number)"), limit: 3) }
     findings.equal(history.recent.map(\.title), ["5", "4", "3"], "the newest three")
     findings.equal(history.pinned.map(\.title), ["pin 1", "pin 2"], "pins")
@@ -562,7 +632,7 @@ func limitsSpareThePins(_ findings: Findings) async throws {
     findings.equal(history.clips.map(\.title), ["pin 2", "pin 1", "5"], "copies after a lower limit")
 
     var heavy = ClipHistory()
-    heavy.pin(heavy.add(clip("big pin", size: 400_000_000), limit: 50))
+    heavy.pin(heavy.add(clip("big pin", size: 400_000_000), limit: 50)!)
     for number in 1...4 { _ = heavy.add(clip("big \(number)", size: 200_000_000), limit: 50) }
     findings.equal(heavy.clips.map(\.title), ["big pin", "big 4", "big 3"], "copies of 200 MB each")
 }
@@ -575,7 +645,7 @@ func vaultRemembersAndHides(_ findings: Findings) async throws {
 
     let vault = ClipVault(folder: folder, key: keychain.key), secrets = ["Rua das Flores, 120", "brew upgrade --cask mentra"]
     var history = ClipHistory()
-    let ids = secrets.map { history.add(Clip(contents($0), from: "com.apple.Notes", at: .now)!, limit: 50) }
+    let ids = secrets.map { history.add(Clip(contents($0), from: "com.apple.Notes", at: .now)!, limit: 50)! }
     for (secret, id) in zip(secrets, ids) { await vault.store(contents(secret), for: id) }
     history.pin(ids[0])
     await vault.save(history)
@@ -598,13 +668,13 @@ func vaultSurvivesItsKeychain(_ findings: Findings) async throws {
     func filled(_ name: String) async -> (URL, MemoryKeychain, ClipHistory) {
         let folder = scratch.appending(path: name), keychain = MemoryKeychain(), vault = ClipVault(folder: folder, key: keychain.key)
         var history = ClipHistory()
-        await vault.store(contents("old"), for: history.add(Clip(contents("old"), from: nil, at: .now)!, limit: 50))
+        await vault.store(contents("old"), for: history.add(Clip(contents("old"), from: nil, at: .now)!, limit: 50)!)
         await vault.save(history)
         return (folder, keychain, history)
     }
     func keepsOne(_ vault: ClipVault, _ text: String) async -> (Clip.ID, ClipHistory) {
         var history = ClipHistory()
-        let id = history.add(Clip(contents(text), from: nil, at: .now)!, limit: 50)
+        let id = history.add(Clip(contents(text), from: nil, at: .now)!, limit: 50)!
         await vault.store(contents(text), for: id)
         await vault.save(history)
         return (id, history)
@@ -612,8 +682,9 @@ func vaultSurvivesItsKeychain(_ findings: Findings) async throws {
 
     let (lost, lostKeychain, _) = await filled("lost key")
     lostKeychain.forget()
-    let reborn = ClipVault(folder: lost, key: lostKeychain.key)
+    let reborn = ClipVault(folder: lost, key: lostKeychain.key), leftBehind = files(in: lost)
     findings.check(await reborn.open().clips.isEmpty, "a vault without its key opened with copies")
+    findings.check(files(in: lost) == leftBehind, "opening a vault without its key changed the files")
     findings.check(await !reborn.isLocked, "a vault without its key is locked")
     let (_, saved) = await keepsOne(reborn, "new")
     findings.equal(await ClipVault(folder: lost, key: lostKeychain.key).open(), saved, "what a vault without its key saved afterwards")
@@ -641,7 +712,7 @@ func vaultSurvivesItsKeychain(_ findings: Findings) async throws {
 func strayFilesGo(_ findings: Findings) async throws {
     let folder = scratch.appending(path: "stray"), vault = ClipVault(folder: folder, key: MemoryKeychain().key)
     var history = ClipHistory()
-    let gone = history.add(clip("gone"), limit: 50), stays = history.add(clip("stays"), limit: 50)
+    let gone = history.add(clip("gone"), limit: 50)!, stays = history.add(clip("stays"), limit: 50)!
     for id in [gone, stays, UUID()] { await vault.store(contents("text"), for: id) }
     try Data("half a write".utf8).write(to: folder.appending(path: ".index.half"))
     await vault.save(history)
@@ -652,13 +723,32 @@ func strayFilesGo(_ findings: Findings) async throws {
 }
 
 @MainActor
+func aCopyWaitsForRoom(_ findings: Findings) async throws {
+    let folder = scratch.appending(path: "no room"), keychain = MemoryKeychain(), vault = ClipVault(folder: folder, key: keychain.key)
+    var history = ClipHistory()
+    let saved = history.add(clip("saved"), limit: 50)!, waiting = history.add(clip("waiting"), limit: 50)!
+    await vault.store(contents("saved"), for: saved)
+    let obstacle = folder.appending(path: waiting.uuidString)
+    try FileManager.default.createDirectory(at: obstacle.appending(path: "in the way"), withIntermediateDirectories: true)
+    await vault.store(contents("waiting"), for: waiting)
+    await vault.save(history)
+    findings.equal(await vault.contents(of: waiting), contents("waiting"), "the contents while there is no room")
+    findings.equal(await ClipVault(folder: folder, key: keychain.key).open().clips.map(\.title), ["saved"], "the saved history while there is no room")
+    try FileManager.default.removeItem(at: obstacle)
+    await vault.save(history)
+    let next = ClipVault(folder: folder, key: keychain.key)
+    findings.equal(await next.open(), history, "the saved history once there is room")
+    findings.equal(await next.contents(of: waiting), contents("waiting"), "the saved contents once there is room")
+}
+
+@MainActor
 func hugeCopiesAreSkipped(_ findings: Findings) async throws {
-    let desk = await Desk()
-    try await desk.does(.copyText(String(repeating: "x", count: 20_000_001)))
-    try await desk.does(.copyText(String(repeating: "y", count: 19_999_999)))
+    let desk = await Desk(sizeLimit: 1000)
+    try await desk.does(.copyText(String(repeating: "x", count: 1001)))
+    try await desk.does(.copyText(String(repeating: "y", count: 1000)))
     let recorded = try await desk.nextCopy().clip
     findings.equal(recorded.title, String(repeating: "y", count: 300), "the title of the first recorded copy")
-    findings.equal(recorded.size, 19_999_999, "its size")
+    findings.equal(recorded.size, 1000, "its size")
     await desk.leave()
 }
 
@@ -668,6 +758,9 @@ func ownCopiesAreNotNew(_ findings: Findings) async throws {
     try await otherApp(.copyText("copied right before"), on: desk.name)
     await desk.board.put(contents("from Mentra"), from: "com.apple.Notes")
     findings.equal(try await otherApp(.paste, on: desk.name).text, "from Mentra", "the text on the board")
+    let isPut = await desk.board.put(contents("too late"), from: nil, before: .now)
+    findings.check(!isPut, "a copy counts as put after its deadline")
+    findings.equal(try await otherApp(.paste, on: desk.name).text, "from Mentra", "the text on the board after a late click")
     await desk.look()
     try await Task.sleep(for: .seconds(0.8))
     try await desk.does(.copyText("from another app"))
@@ -705,17 +798,18 @@ let expectations: [(claim: String, holds: @MainActor (Findings) async throws -> 
     ("A picture is recorded as PNG and comes back at its size", picturesBecomePNG),
     ("Files come back as the same files", filesComeBack),
     ("The same words are one clip, in front or in place among the pins", sameWordsAreOneClip),
-    ("What a password app copies or marks is skipped", passwordsAreSkipped),
+    ("What a password app, a private window or an extension copies is skipped", passwordsAreSkipped),
     ("A password stays out when the next app comes to the front at once", quickSwitchKeepsThePasswordOut),
     ("What an app wipes is forgotten, and nothing else", wipedCopiesAreForgotten),
     ("The limits keep the newest and spare the pins", limitsSpareThePins),
     ("A second vault gives back everything, and no file holds plain text", vaultRemembersAndHides),
     ("The vault survives a lost key, a failing keychain and a damaged index", vaultSurvivesItsKeychain),
     ("Files that the history does not name go with the next save", strayFilesGo),
-    ("A copy of more than 20 MB is skipped", hugeCopiesAreSkipped),
+    ("A copy above the size limit is skipped", hugeCopiesAreSkipped),
     ("What Mentra puts on the clipboard is not a new copy", ownCopiesAreNotNew),
     ("The paste key follows the keyboard layout", pasteKeyFollowsTheLayout),
     ("A copied file is not opened", copiedFilesStayClosed),
+    ("A copy that cannot be saved waits outside the saved history", aCopyWaitsForRoom),
 ]
 
 let checks = expectations.map { expectation in

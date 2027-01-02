@@ -27,10 +27,7 @@ actor ClipVault {
     func open() -> ClipHistory {
         guard FileManager.default.fileExists(atPath: file(Self.index).path) else { return ClipHistory() }
         do {
-            guard let saved = try keychain.load() else {
-                try? FileManager.default.removeItem(at: folder)
-                return ClipHistory()
-            }
+            guard let saved = try keychain.load() else { return ClipHistory() }
             key = SymmetricKey(data: saved)
             return try read(ClipHistory.self, from: Self.index)
         } catch {
@@ -56,7 +53,12 @@ actor ClipVault {
     func save(_ history: ClipHistory) {
         let kept = Set(history.clips.map(\.id))
         unsaved = unsaved.filter { kept.contains($0.key) }
-        guard let key, (try? write(history, to: Self.index, with: key)) != nil else { return }
+        guard let key else { return }
+        var saved = history
+        for (id, contents) in unsaved {
+            if (try? write(contents, to: id.uuidString, with: key)) != nil { unsaved[id] = nil } else { saved.remove(id) }
+        }
+        guard (try? write(saved, to: Self.index, with: key)) != nil else { return }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names where name != Self.index && UUID(uuidString: name).map(kept.contains) != true {
             try? FileManager.default.removeItem(at: file(name))

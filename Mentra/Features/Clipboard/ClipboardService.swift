@@ -18,7 +18,7 @@ struct ClipboardConfig: Equatable {
 }
 
 enum PasteOutcome {
-    case pasted, copied, gone
+    case pasted, copied, gone, busy
 }
 
 @MainActor
@@ -38,9 +38,9 @@ final class ClipboardService {
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let folder = support.appendingPathComponent("Mentra/clipboard", isDirectory: true)
+        let folder = support.appendingPathComponent(Self.bundleID == Self.mentra ? "Mentra/clipboard" : "\(Self.bundleID)/clipboard", isDirectory: true)
         if Self.isPrivate {
-            board = ClipboardBoard(NSPasteboard.Name("\(Bundle.main.bundleIdentifier ?? "Mentra").clipboard"))
+            board = ClipboardBoard(NSPasteboard.Name("\(Self.bundleID).clipboard"))
             vault = ClipVault(folder: folder, key: .inMemory())
         } else {
             board = ClipboardBoard(.general)
@@ -49,8 +49,11 @@ final class ClipboardService {
         }
     }
 
+    private static let mentra = "app.mentra.Mentra"
+    private static let bundleID = Bundle.main.bundleIdentifier ?? mentra
+
     #if DEBUG
-    static let isPrivate = Bundle.main.bundleIdentifier != "app.mentra.Mentra"
+    static let isPrivate = bundleID != mentra
     #else
     static let isPrivate = false
     #endif
@@ -85,9 +88,13 @@ final class ClipboardService {
     }
 
     func copy(_ id: Clip.ID) async -> PasteOutcome {
+        let deadline = ContinuousClock.now + .seconds(1)
         await lastWrite?.value
         guard let clip = history[id], let contents = await vault.contents(of: id) else { return .gone }
-        await board.put(contents, from: clip.source)
+        let (answers, answer) = AsyncStream<Bool>.makeStream()
+        Task { answer.yield(await board.put(contents, from: clip.source, before: deadline)) }
+        Task { try? await Task.sleep(until: deadline); answer.yield(false) }
+        guard await answers.first(where: { _ in true }) == true else { return .busy }
         change { $0.use(id, at: .now) }
         return .copied
     }
@@ -144,7 +151,7 @@ final class ClipboardService {
         config = new
         guard isOpen else { return }
         if isSwitched { updateWatch() }
-        change { _ in }
+        if config.isEnabled { change { _ in } }
     }
 
     private func updateWatch() {
@@ -162,9 +169,8 @@ final class ClipboardService {
             guard config.isEnabled else { return }
             isRefused = false
             var next = history
-            let id = next.add(clip, limit: config.limit)
-            lastCopied = id
-            write { await $0.store(contents, for: id) }
+            lastCopied = next.add(clip, limit: config.limit)
+            if let lastCopied { write { await $0.store(contents, for: lastCopied) } }
             change { $0 = next }
         case .wiped:
             if let lastCopied { change { $0.forget(lastCopied) } }

@@ -125,7 +125,7 @@ extension Data {
     }
 }
 
-private extension String {
+extension String {
     var visiblePart: Substring? {
         guard let first = firstIndex(where: \.isVisible), let last = lastIndex(where: \.isVisible) else { return nil }
         return self[first...last]

@@ -113,11 +113,13 @@ The form for a new event is the one exception. It takes the keyboard while anoth
 
 An app raises the count when it clears the pasteboard. Then it writes its types one after another, and the count stays as it is. A look in between finds half of a copy, or a password without the mark that says so. AppKit can also show the old types for a few milliseconds after a clear. So the board reads a copy only after its types have stayed the same for 0.1 s, and drops what it read if they changed meanwhile. It goes on comparing them for two seconds, and takes the copy back when a mark arrives late.
 
-An empty pasteboard means that an app is about to write, or that it wiped a secret. Apple's Passwords puts no mark on what it copies, and wipes it after 60 s. Screen sharing and virtual machines can need seconds to write what was copied on the other computer. So only a pasteboard that stays empty for five seconds counts as wiped, and the board then takes back the copy that was there. It takes nothing back when that was a copy it had skipped, or one that Mentra had put there itself.
-
 `ClipPolicy` lists what Mentra must never record: the marks described on nspasteboard.org, the mark of a copy that comes from an iPhone, and the password apps. A copy belongs to the app that was in front when the board noticed it. When another app comes to the front, the board looks first and notes the new app afterwards. Otherwise a password copied right before the switch would count as a copy of the next app.
 
-A copied item can offer text and a picture at once. Plain text with RTF or HTML beside it wins, because spreadsheets and word processors add a picture of what they copy. A picture with only an address or only HTML beside it stays a picture, because browsers add those to an image.
+Some secrets carry no mark. Apple's Passwords gives its copies 60 s to live instead, and Safari and Chrome give the copies of a private window a few minutes. macOS knows that such copies belong in no history, and `NSPasteboard` says so in a private call, `_shouldExcludeFromHistory`. The board treats a yes as a mark. If a later macOS drops the call, the list still holds. A password manager inside a browser is a web page, which cannot set a mark. Chrome names the page that a copy came from, so the board skips the pages of extensions. In a browser that names no page, Mentra cannot tell such a password from any other text.
+
+An empty pasteboard means that an app is about to write, or that it wiped what was there. Screen sharing and virtual machines can need seconds to write what was copied on the other computer. So only a pasteboard that stays empty for five seconds counts as wiped. Some password managers write an empty text instead, and that counts at once. The board then takes back the copy right before the wipe and no other. It takes nothing back when that was a copy it had skipped or never seen, or one that Mentra had put there itself.
+
+A copied item can offer text and a picture at once. Plain text with RTF or HTML beside it wins, because spreadsheets and word processors add a picture of what they copy. A picture with only an address, only HTML or only blank text beside it stays a picture, because browsers and editors add those to an image.
 
 macOS can ask the user before an app reads the clipboard. The board reads while `accessBehavior` is `.alwaysAllow` or `.default`. With `.default`, macOS asks at most once, and lists Mentra in System Settings only after that. In every other case the board reads nothing, and **Settings > Clipboard** says so.
 
@@ -129,15 +131,23 @@ A copy of a file is its address. `FileManager.displayName(atPath:)`, `NSWorkspac
 
 `ClipVault` keeps one file for each copy and a file `index` with the order, the titles and the pins. AES-GCM seals each file together with its name, so no file can pass for another. The key is an item in the login keychain. Mentra makes it when it saves the first copy, never before.
 
-The contents are written before the index that names them, and a file goes only after an index without it is on the disk. So a crash can leave a file that nothing names, and the next save deletes it. A crash cannot leave an index that names a missing file.
+The contents are written before the index that names them, and a file goes only after an index without it is on the disk. So a crash can leave a file that nothing names, and the next save deletes it. A crash cannot leave an index that names a missing file. Contents that could not be written, such as on a full disk, stay in memory. The saved index leaves them out, and every save tries them again.
 
-A missing key is not the same as a failing keychain. Without the key nobody can open the files again, so Mentra starts over. When the keychain fails for another reason, or the index does not open, the files may still be good. Mentra then leaves them alone and keeps new copies in memory until it quits. Settings says so, and **Delete All Copies…** starts over.
+The folder and the key both belong to the bundle ID. A copy of Mentra with another bundle ID has a folder of its own. Otherwise it would find files without a key and write over them.
+
+A missing key is not the same as a failing keychain. Without the key nobody can open the files again, so Mentra starts over with the next copy. When the keychain fails for another reason, or the index does not open, the files may still be good. Mentra then leaves them alone and keeps new copies in memory until it quits. Settings says so, and **Delete All Copies…** starts over.
 
 `ClipboardService` changes the list on the main actor at once, also while the board waits for a slow app, and hands the vault its writes one after another. Reading the contents of a copy waits for the writes before it, so a copy can be pasted as soon as it shows.
+
+The same words copied again are one copy, with the newer formatting. A pinned copy is the exception and stays as it was pinned. The limit applies only while the history is on, so **Reset All Settings…**, which turns it off, deletes no copy.
 
 ## A click pastes because the island never takes the focus
 
 The island's panel takes the keyboard only for a form of its own, so the app in front keeps its cursor while you click a copy. Mentra puts the contents on the pasteboard and then presses Command-V. An app gets the number of a key, not its letter, and V is key 9 on most layouts but key 47 on Dvorak. So `PasteKey` asks the current layout which key types V while Command is down. The list stays as it was until the island has closed, because the copy you clicked moves to the front.
+
+The board may be waiting for a slow app when you click. A paste that comes seconds later could land in another app. So a click has one second. After that nothing changes, no key is pressed, and the row says `Clipboard Busy`.
+
+The page forgets a click 0.4 s after the island closes. When the pointer comes back sooner, SwiftUI shows the same page again with its old state, and a page that still waits for an answer ignores every click.
 
 ## A dragged text carries only its words
 

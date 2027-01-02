@@ -25,8 +25,8 @@ struct ClipboardPage: View {
         .animation(.smooth(duration: 0.25), value: clips.map(\.id))
         .task(id: answer) {
             guard let outcome = answer?.outcome,
-                  (try? await Task.sleep(for: .seconds(outcome == .gone ? 1.5 : 0.6))) != nil else { return }
-            if outcome == .gone { answer = nil } else { close() }
+                  (try? await Task.sleep(for: .seconds(outcome == .copied ? 0.6 : 1.5))) != nil else { return }
+            if outcome == .copied { finish() } else { answer = nil }
         }
     }
 
@@ -60,7 +60,15 @@ struct ClipboardPage: View {
         answer = ClipAnswer(id: clip.id, clips: service.history.clips)
         Task {
             let outcome = await act(clip.id)
-            if outcome == .pasted { close() } else { answer?.outcome = outcome }
+            if outcome == .pasted { finish() } else { answer?.outcome = outcome }
+        }
+    }
+
+    private func finish() {
+        close()
+        Task {
+            try? await Task.sleep(for: .seconds(0.4))
+            answer = nil
         }
     }
 }
@@ -116,8 +124,8 @@ private struct ClipRow: View {
     @ViewBuilder private var trailing: some View {
         if let outcome {
             HStack(spacing: 4) {
-                Image(systemName: outcome == .gone ? "xmark" : "checkmark")
-                Text(outcome == .gone ? "No Longer Available" : "Copied")
+                Image(systemName: outcome == .copied ? "checkmark" : "xmark")
+                Text(outcome.label)
             }
             .font(.system(size: 10.5, weight: .semibold))
             .fixedSize()
@@ -226,6 +234,16 @@ private struct ClipboardFooter: View {
         .frame(height: 22)
         .task(id: isAsking) {
             if isAsking, (try? await Task.sleep(for: .seconds(3))) != nil { isAsking = false }
+        }
+    }
+}
+
+private extension PasteOutcome {
+    var label: String {
+        switch self {
+        case .pasted, .copied: "Copied"
+        case .gone: "No Longer Available"
+        case .busy: "Clipboard Busy"
         }
     }
 }

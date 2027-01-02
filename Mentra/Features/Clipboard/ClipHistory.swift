@@ -10,11 +10,8 @@ struct ClipHistory: Codable, Equatable, Sendable {
 
     subscript(id: Clip.ID) -> Clip? { clips.first { $0.id == id } }
 
-    mutating func add(_ clip: Clip, limit: Int) -> Clip.ID {
-        if let place = pinned.firstIndex(where: { $0.digest == clip.digest }) {
-            pinned[place] = clip.replacing(pinned[place])
-            return pinned[place].id
-        }
+    mutating func add(_ clip: Clip, limit: Int) -> Clip.ID? {
+        if pinned.contains(where: { $0.digest == clip.digest }) { return nil }
         let older = recent.first { $0.digest == clip.digest }
         let clip = older.map(clip.replacing) ?? clip
         recent.removeAll { $0.id == clip.id }

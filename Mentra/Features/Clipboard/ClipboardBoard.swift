@@ -20,13 +20,14 @@ actor ClipboardBoard {
         var isTaken = false
     }
 
-    private static let sizeLimit = 20_000_000
+    private static let plainText: Set<String> = ["public.utf8-plain-text", "NSStringPboardType"]
     private static let timeToFinishWriting = Duration.milliseconds(100)
     private static let timeToAddMarks = Duration.seconds(2)
     private static let timeToStartWriting = Duration.seconds(5)
 
     nonisolated let events: AsyncStream<Event>
     let board: NSPasteboard
+    private let sizeLimit: Int
     private let news: AsyncStream<Event>.Continuation
     private let queue = DispatchSerialQueue(label: "app.mentra.clipboard", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -35,8 +36,9 @@ actor ClipboardBoard {
     private var recorded: Int?
     private var isRefused = false
 
-    init(_ name: NSPasteboard.Name) {
+    init(_ name: NSPasteboard.Name, sizeLimit: Int = 50_000_000) {
         board = NSPasteboard(name: name)
+        self.sizeLimit = sizeLimit
         (events, news) = AsyncStream.makeStream()
     }
 
@@ -63,11 +65,13 @@ actor ClipboardBoard {
         frontApp = app
     }
 
-    func put(_ contents: ClipContents, from source: String?) {
+    func put(_ contents: ClipContents, from source: String?, before deadline: ContinuousClock.Instant) -> Bool {
         look(isLastChance: true)
+        guard .now < deadline else { return false }
         start(from: board.clearContents())
         board.writeObjects(contents.items.map(\.pasteboardObject))
         board.setString(source ?? "", forType: .source)
+        return true
     }
 
     private func start(from change: Int) {
@@ -112,22 +116,31 @@ actor ClipboardBoard {
             recorded = sight.change
             news.yield(.copied(copy.clip, copy.contents))
         } else {
-            let isTakenBack = sight.types.isEmpty ? recorded != nil : recorded == sight.change
+            let isTakenBack = recorded == (isWiped(sight) ? sight.change - 1 : sight.change)
             recorded = nil
             if isTakenBack { news.yield(.wiped) }
         }
         return true
     }
 
+    private func isWiped(_ sight: Sight) -> Bool {
+        if sight.types.isEmpty { return true }
+        guard !isRefused, sight.types.isSubset(of: Self.plainText) else { return false }
+        return board.string(forType: .string)?.allSatisfy { $0 == "\0" } == true
+    }
+
     private func copy(at sight: Sight) -> (clip: Clip, contents: ClipContents)? {
         guard !sight.types.isEmpty, !ClipPolicy.skips(types: sight.types, from: sight.app), mayRead() else { return nil }
         let source = board.string(forType: .source).map { $0.isEmpty ? nil : $0 } ?? sight.app
-        guard !ClipPolicy.skips(types: sight.types, from: source), let contents = read(),
+        guard !ClipPolicy.skips(types: sight.types, from: source, on: board.string(forType: .page)), let contents = read(),
               let clip = Clip(contents, from: source, at: .now) else { return nil }
         return (clip, contents)
     }
 
-    private var typesOnBoard: Set<String> { Set((board.types ?? []).map(\.rawValue)) }
+    private var typesOnBoard: Set<String> {
+        let types = Set((board.types ?? []).map(\.rawValue))
+        return !types.isEmpty && board.staysOutOfHistories ? types.union([ClipPolicy.concealed]) : types
+    }
 
     private func mayRead() -> Bool {
         guard #available(macOS 15.4, *) else { return true }
@@ -144,7 +157,7 @@ actor ClipboardBoard {
             for type in item.typesToKeep {
                 guard let flavor = item.flavor(type) else { continue }
                 size += flavor.data.count
-                guard size <= Self.sizeLimit else { return nil }
+                guard size <= sizeLimit else { return nil }
                 flavors.append(flavor)
             }
             if !flavors.isEmpty { items.append(flavors) }
@@ -153,8 +166,18 @@ actor ClipboardBoard {
     }
 }
 
+private extension NSPasteboard {
+    var staysOutOfHistories: Bool {
+        let question = NSSelectorFromString("_shouldExcludeFromHistory")
+        guard responds(to: question) else { return false }
+        typealias Answer = @convention(c) (NSPasteboard, Selector) -> Bool
+        return unsafeBitCast(method(for: question), to: Answer.self)(self, question)
+    }
+}
+
 private extension NSPasteboard.PasteboardType {
     static let source = Self("org.nspasteboard.source")
+    static let page = Self("org.chromium.source-url")
     static let urlName = Self("public.url-name")
     static let texts: Set<Self> = [.string, .rtf, .rtfd, .html, .tabularText, .URL, urlName]
     static let pictures: [Self] = [.png, .tiff, Self("public.jpeg"), Self("public.heic")]
@@ -164,7 +187,7 @@ private extension NSPasteboardItem {
     var typesToKeep: [NSPasteboard.PasteboardType] {
         if types.contains(.fileURL) { return [.fileURL] }
         let picture = NSPasteboard.PasteboardType.pictures.first(where: types.contains)
-        let isText = types.contains(.string) && (types.contains(.rtf) || types.contains(.html))
+        let isText = (types.contains(.rtf) || types.contains(.html)) && string(forType: .string)?.visiblePart != nil
         if let picture, !isText { return [picture] }
         return types.filter(NSPasteboard.PasteboardType.texts.contains)
     }

@@ -21,7 +21,7 @@ struct ClipboardSettingsPane: View {
                     }
                 }
             } footer: {
-                Text("Text, links, images and files that you copy show up on the Clipboard page of the island. Mentra skips what password managers copy.")
+                Text("Text, links, images and files that you copy show up on the Clipboard page of the island. Mentra skips what password apps and private browser windows copy.")
             }
 
             Section {
