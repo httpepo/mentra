@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.1] - 2027-01-02
+
 ### Changed
 
 - Every macOS permission looks and works the same under **Settings**. A row says **Allowed** or **Not Allowed**, and follows a change in System Settings when you return to Mentra. **Allow…** lets macOS ask. When macOS does not ask, the button opens the right page of System Settings, and the row says what to choose there.
@@ -137,7 +139,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/httpepo/mentra/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/httpepo/mentra/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/httpepo/mentra/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/httpepo/mentra/compare/v1.6.1...v1.6.2
