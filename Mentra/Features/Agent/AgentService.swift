@@ -124,11 +124,11 @@ final class AgentService {
 
     private func drain() {
         let now = Date()
-        let events = inbox.drain(now: now)
-        guard !events.isEmpty else { return }
         var next = board
-        for event in events { next.apply(event) }
-        board = next.pruned(at: now)
+        for event in inbox.drain(now: now) { next.apply(event) }
+        next = next.pruned(at: now)
+        if !next.sessions.isEmpty { next.rename(settings.sessionNames()) }
+        if next != board { board = next }
     }
 
     private func prune() {

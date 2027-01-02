@@ -214,7 +214,7 @@ struct AgentSettingsPane: View {
             }
 
             Section("Privacy") {
-                Text("From Claude Code's hook events, Mentra uses only the session, its folder, and the tool or file in use. It never reads your terminal or your transcripts. Events stay on this Mac, and Mentra deletes each one as soon as it reads it.")
+                Text("From Claude Code, Mentra uses only the session, its name and folder, and the tool or file in use. It never reads your terminal or your transcripts. Hook events stay on this Mac, and Mentra deletes each one as soon as it reads it.")
                     .foregroundStyle(SettingsPalette.note)
             }
         }

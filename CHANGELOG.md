@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Agents page shows the name that each Claude Code session has in Claude, and follows a new name within 10 seconds. It showed the session's folder, which has a random name such as `epic-mclaren-070985` when Claude works in a worktree. A session without a name shows the folder of its project.
+
 ## [1.8.1] - 2027-01-02
 
 ### Changed
