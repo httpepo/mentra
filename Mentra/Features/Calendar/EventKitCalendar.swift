@@ -9,25 +9,10 @@ actor EventKitCalendar: CalendarBackend {
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    func access(to kind: CalendarInfo.Kind) -> CalendarAccess {
-        switch EKEventStore.authorizationStatus(for: kind.entity) {
-        case .fullAccess: .allowed
-        case .notDetermined, .writeOnly: .notAsked
-        case .denied, .restricted: .denied
-        @unknown default: .denied
-        }
-    }
+    func accessChanged() { store.reset() }
 
-    func requestAccess(to kind: CalendarInfo.Kind) async {
-        switch kind {
-        case .events: _ = try? await store.requestFullAccessToEvents()
-        case .reminders: _ = try? await store.requestFullAccessToReminders()
-        }
-        store.reset()
-    }
-
-    func calendars() -> [CalendarInfo] {
-        [CalendarInfo.Kind.events, .reminders].filter { access(to: $0) == .allowed }.flatMap { kind in
+    func calendars(_ kinds: [CalendarInfo.Kind]) -> [CalendarInfo] {
+        kinds.flatMap { kind in
             let defaultID = switch kind {
             case .events: store.defaultCalendarForNewEvents?.calendarIdentifier
             case .reminders: store.defaultCalendarForNewReminders()?.calendarIdentifier

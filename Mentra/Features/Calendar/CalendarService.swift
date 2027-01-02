@@ -32,8 +32,6 @@ struct CalendarConfig: Equatable {
 @Observable
 final class CalendarService {
     private(set) var config = CalendarConfig.current
-    private(set) var eventAccess = CalendarAccess.notAsked
-    private(set) var reminderAccess = CalendarAccess.notAsked
     private(set) var calendars: [CalendarInfo] = []
     private(set) var featured: FeaturedEvent?
     private var agendas: [Date: Agenda] = [:]
@@ -45,6 +43,7 @@ final class CalendarService {
     @ObservationIgnored private var editions: [Date: Int] = [:]
     @ObservationIgnored private var needsLoading = false
     @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var loadedAccess: Access?
     @ObservationIgnored private var laterReload: Task<Void, Never>?
     @ObservationIgnored private var nextChange: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -57,6 +56,7 @@ final class CalendarService {
         guard observers.isEmpty else { return }
         observe(UserDefaults.didChangeNotification) { $0.apply(.current) }
         observe(EventKitCalendar.didChange) { $0.reloadSoon() }
+        observe(Permissions.didRefresh) { if let loaded = $0.loadedAccess, $0.access != loaded { $0.reload() } }
         for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
             observe(name) { $0.reload() }
         }
@@ -80,17 +80,10 @@ final class CalendarService {
 
     func refresh() { reload() }
 
-    func requestAccess(to kind: CalendarInfo.Kind) {
-        Task {
-            await backend.requestAccess(to: kind)
-            reload()
-        }
-    }
-
     func setShowsReminders(_ on: Bool) {
         Prefs.set(Prefs.calendarShowsReminders, on)
         apply(.current)
-        if on, reminderAccess == .notAsked { requestAccess(to: .reminders) }
+        if on, Permission.reminders.status == .notAsked { Permission.reminders.allow() }
     }
 
     func setShown(_ isShown: Bool, calendar: CalendarInfo.ID) {
@@ -159,28 +152,31 @@ final class CalendarService {
         loading = Task {
             while needsLoading {
                 needsLoading = false
-                await readAccess()
-                if config.isEnabled, eventAccess == .allowed { await readCalendars() } else { forgetCalendars() }
+                let access = access
+                if access != loadedAccess {
+                    if loadedAccess != nil { await backend.accessChanged() }
+                    loadedAccess = access
+                    edition += 1
+                }
+                if config.isEnabled, access.events { await readCalendars(access) } else { forgetCalendars() }
                 updateFeatured()
             }
             loading = nil
         }
     }
 
-    private func readAccess() async {
-        let events = await backend.access(to: .events), reminders = await backend.access(to: .reminders)
-        if events != eventAccess { eventAccess = events }
-        guard reminders != reminderAccess else { return }
-        reminderAccess = reminders
-        edition += 1
+    private struct Access: Equatable {
+        let events, reminders: Bool
     }
 
-    private func readCalendars() async {
-        let calendars = await backend.calendars()
+    private var access: Access { Access(events: Permission.calendars.isAllowed, reminders: Permission.reminders.isAllowed) }
+
+    private func readCalendars(_ access: Access) async {
+        let calendars = await backend.calendars(access.reminders ? [.events, .reminders] : [.events])
         if calendars != self.calendars { self.calendars = calendars }
         let edition = edition
         while edition == self.edition, let grid = nextGrid {
-            let agenda = await fetch(grid)
+            let agenda = await fetch(grid, reminders: config.showsReminders && access.reminders)
             editions[grid.month] = edition
             if agenda != agendas[grid.month] { agendas[grid.month] = agenda }
         }
@@ -191,9 +187,8 @@ final class CalendarService {
         if !calendars.isEmpty { calendars = [] }
     }
 
-    private func fetch(_ grid: MonthGrid) async -> Agenda {
+    private func fetch(_ grid: MonthGrid, reminders wantsReminders: Bool) async -> Agenda {
         let events = await backend.events(in: grid.interval, hiding: config.hidden)
-        let wantsReminders = config.showsReminders && reminderAccess == .allowed
         let reminders = wantsReminders ? await backend.reminders(in: grid.interval, hiding: config.hidden) : []
         return Agenda(events: events, reminders: reminders, in: grid, now: .now, calendar: .autoupdatingCurrent)
     }

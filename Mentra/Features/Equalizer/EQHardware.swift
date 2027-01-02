@@ -169,22 +169,3 @@ enum AppAudio {
         return owner > 0 && owner != pid ? owner : nil
     }
 }
-
-extension CapturePermission {
-    private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
-
-    private static let preflight: Preflight? = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY)
-        .flatMap { dlsym($0, "TCCAccessPreflight") }
-        .map { unsafeBitCast($0, to: Preflight.self) }
-
-    static func current() -> CapturePermission {
-        switch preflight?("kTCCServiceAudioCapture" as CFString, nil) {
-        case 0: .authorized
-        case 1: .denied
-        case 2: .undetermined
-        default: .unknown
-        }
-    }
-
-    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AudioCapture")!
-}

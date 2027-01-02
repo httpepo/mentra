@@ -17,15 +17,14 @@ struct CalendarSettingsPane: View {
             }
 
             Section {
-                CalendarAccessRow(title: "Calendar Access", kind: .events, access: service.eventAccess, service: service)
+                PermissionRow(.calendars)
             }
 
             Section {
                 Toggle("Show Reminders", isOn: Binding(get: { service.config.showsReminders },
                                                        set: { service.setShowsReminders($0) }))
                 if service.config.showsReminders {
-                    CalendarAccessRow(title: "Reminders Access", kind: .reminders, access: service.reminderAccess,
-                                      service: service)
+                    PermissionRow(.reminders)
                 }
             } footer: {
                 Text("Reminders show up on the day they are due. Overdue ones show up today.")
@@ -46,29 +45,6 @@ struct CalendarSettingsPane: View {
 
     private var listed: [CalendarInfo] {
         service.calendars.filter { $0.kind == .events || service.config.showsReminders }
-    }
-}
-
-private struct CalendarAccessRow: View {
-    let title: String
-    let kind: CalendarInfo.Kind
-    let access: CalendarAccess
-    let service: CalendarService
-
-    var body: some View {
-        LabeledContent(title) {
-            switch access {
-            case .allowed:
-                Text("Allowed").foregroundStyle(SettingsPalette.note)
-            case .notAsked:
-                Button("Allow \(title)…") { service.requestAccess(to: kind) }
-            case .denied:
-                HStack {
-                    Text("Denied").foregroundStyle(SettingsPalette.note)
-                    Button("Open System Settings…") { kind.openPrivacySettings() }
-                }
-            }
-        }
     }
 }
 

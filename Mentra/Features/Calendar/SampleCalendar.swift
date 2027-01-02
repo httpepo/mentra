@@ -6,7 +6,6 @@ actor SampleCalendar: CalendarBackend {
         case running, soon, crowded, empty, asking, denied, failing
     }
 
-    private var access: CalendarAccess
     private let refusesNewEvents: Bool
     private var events: [CalendarEvent]
     private var reminders: [CalendarReminder]
@@ -23,7 +22,6 @@ actor SampleCalendar: CalendarBackend {
                                               kind: .reminders, isWritable: true, isDefault: true)
 
     init(_ scene: Scene, startsIn lead: Double = 8, now: Date = .now) {
-        access = scene == .asking ? .notAsked : scene == .denied ? .denied : .allowed
         refusesNewEvents = scene == .failing
         guard scene != .empty else {
             events = []
@@ -64,11 +62,11 @@ actor SampleCalendar: CalendarBackend {
         }
     }
 
-    func access(to kind: CalendarInfo.Kind) -> CalendarAccess { access }
+    func accessChanged() {}
 
-    func requestAccess(to kind: CalendarInfo.Kind) { access = .allowed }
-
-    func calendars() -> [CalendarInfo] { [Self.work, Self.launches, Self.personal, Self.holidays, Self.errands] }
+    func calendars(_ kinds: [CalendarInfo.Kind]) -> [CalendarInfo] {
+        [Self.work, Self.launches, Self.personal, Self.holidays, Self.errands].filter { kinds.contains($0.kind) }
+    }
 
     func events(in interval: DateInterval, hiding hidden: Set<CalendarInfo.ID>) -> [CalendarEvent] {
         events.filter { !hidden.contains($0.calendar.id) && $0.start < interval.end && $0.end > interval.start }
@@ -80,7 +78,7 @@ actor SampleCalendar: CalendarBackend {
 
     func add(_ draft: EventDraft, to calendar: CalendarInfo.ID?) throws -> CalendarEvent {
         guard !refusesNewEvents else { throw CalendarError.noCalendar }
-        let owner = calendars().first { $0.id == calendar } ?? Self.personal
+        let owner = calendars([.events]).first { $0.id == calendar } ?? Self.personal
         let event = CalendarEvent(id: .init(item: UUID().uuidString, start: draft.start), title: draft.title, end: draft.end,
                                   isAllDay: draft.isAllDay, calendar: owner)
         events.append(event)

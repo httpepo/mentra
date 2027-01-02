@@ -18,25 +18,6 @@ enum AppleMusicAccess: Equatable {
     case unreachable
 }
 
-enum AppleMusicPermission: Equatable {
-    case notAsked
-    case allowed
-    case denied
-    case restricted
-}
-
-extension AppleMusicPermission {
-    init(_ status: MusicAuthorization.Status) {
-        switch status {
-        case .notDetermined: self = .notAsked
-        case .authorized: self = .allowed
-        case .denied: self = .denied
-        case .restricted: self = .restricted
-        @unknown default: self = .allowed
-        }
-    }
-}
-
 enum MotionArt: Equatable {
     case unavailable(Reason)
     case searching
@@ -54,7 +35,6 @@ enum MotionArt: Equatable {
 @Observable
 final class AnimatedArtwork {
     private(set) var access: AppleMusicAccess = .checking
-    private(set) var permission = AppleMusicPermission(MusicAuthorization.currentStatus)
     private(set) var savedToken: DeveloperToken?
     private var isEnabled = Prefs.get(Prefs.animatedArtwork)
     private var cache = MotionArtCache(file: AnimatedArtwork.cacheFile)
@@ -62,6 +42,8 @@ final class AnimatedArtwork {
 
     @ObservationIgnored private var followed: Track?
     @ObservationIgnored private var accessCheck: Task<AccessCheck, Never>?
+    @ObservationIgnored private var wasAllowed: Bool?
+    @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private let storefront = AppleMusicAPI.storefront(for: .current)
     @ObservationIgnored private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -71,6 +53,12 @@ final class AnimatedArtwork {
 
     private enum Attempt {
         case searching, failed
+    }
+
+    init() {
+        observer = NotificationCenter.default.addObserver(forName: Permissions.didRefresh, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followPermission() }
+        }
     }
 
     func motionArt(for track: Track) -> MotionArt {
@@ -98,19 +86,11 @@ final class AnimatedArtwork {
     }
 
     func checkAccessIfNeeded() {
-        if AppleMusicPermission(MusicAuthorization.currentStatus) != permission { accessCheck = nil }
         if case .notSetUp = access { accessCheck = nil }
         guard accessCheck == nil else { return }
         Task {
             _ = await currentAccess()
             await lookUpFollowed()
-        }
-    }
-
-    func askForAppleMusic() {
-        Task {
-            permission = AppleMusicPermission(await MusicAuthorization.request())
-            restart()
         }
     }
 
@@ -126,6 +106,10 @@ final class AnimatedArtwork {
             await Task.detached { tokenKeychain.delete() }.value
             restart()
         }
+    }
+
+    private func followPermission() {
+        if let wasAllowed, wasAllowed != Permission.appleMusic.isAllowed { restart() }
     }
 
     private func restart() {
@@ -158,13 +142,12 @@ final class AnimatedArtwork {
     private func currentAccess() async -> AppleMusicAccess {
         if let accessCheck { return await accessCheck.value.access }
         access = .checking
-        permission = AppleMusicPermission(MusicAuthorization.currentStatus)
-        let session = session
-        let permission = permission
-        let check = Task { await Self.findAccess(session: session, permission: permission) }
+        let session = session, isAllowed = Permission.appleMusic.isAllowed
+        wasAllowed = isAllowed
+        let check = Task { await Self.findAccess(session: session, isAllowed: isAllowed) }
         accessCheck = check
         let found = await check.value
-        artworkLog.notice("Apple Music access \(found.access.logSummary, privacy: .public), permission \(String(describing: permission), privacy: .public)")
+        artworkLog.notice("Apple Music access \(found.access.logSummary, privacy: .public), allowed \(isAllowed, privacy: .public)")
         if accessCheck == check {
             access = found.access
             savedToken = found.token
@@ -178,10 +161,10 @@ final class AnimatedArtwork {
         var token: DeveloperToken?
     }
 
-    nonisolated private static func findAccess(session: URLSession, permission: AppleMusicPermission) async -> AccessCheck {
+    nonisolated private static func findAccess(session: URLSession, isAllowed: Bool) async -> AccessCheck {
         let token = tokenKeychain.read().flatMap(DeveloperToken.init)
         var musicKitError = "Apple Music is not allowed for Mentra."
-        if permission == .allowed {
+        if isAllowed {
             do {
                 _ = try await MusicDataRequest(urlRequest: URLRequest(url: AppleMusicAPI.testURL)).response()
                 return AccessCheck(access: .ready(.musicKit), token: token)

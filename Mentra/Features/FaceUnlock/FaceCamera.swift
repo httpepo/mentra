@@ -9,8 +9,6 @@ final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     static let framesPerSecond = 12.0
 
-    static var authorization: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .video) }
-
     let session = AVCaptureSession()
     let readings: AsyncStream<FrameReading>
     private let continuation: AsyncStream<FrameReading>.Continuation
@@ -24,8 +22,8 @@ final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         (readings, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(2))
     }
 
-    func start() throws {
-        guard Self.authorization == .authorized else { throw StartError.notAllowed }
+    @MainActor func start() throws {
+        guard Permission.camera.isAllowed else { throw StartError.notAllowed }
         guard let device = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video,
                                                             position: .unspecified).devices.first
                 ?? AVCaptureDevice.default(for: .video) else { throw StartError.noCamera }

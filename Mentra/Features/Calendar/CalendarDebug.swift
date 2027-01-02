@@ -17,6 +17,9 @@ struct CalendarDebug {
         case "sample":
             let words = value.split(separator: " ")
             guard let scene = words.first.flatMap({ SampleCalendar.Scene(rawValue: String($0)) }) else { return NSLog("Mentra debug: \(Self.usage)") }
+            for permission in [Permission.calendars, .reminders] {
+                Permissions.shared.pretend(scene == .asking ? .notAsked : scene == .denied ? .denied : .allowed, page: permission.page)
+            }
             service.debugUse(SampleCalendar(scene, startsIn: words.count > 1 ? Double(words[1]) ?? 8 : 8))
         case "day":
             guard let day = try? Date(value, strategy: .iso8601.year().month().day().dateSeparator(.dash)) else { return NSLog("Mentra debug: \(Self.usage)") }
@@ -49,7 +52,7 @@ struct CalendarDebug {
         let typed = page.draft.isEmpty ? "none"
             : "\"\(draft.title)|\(draft.start.formatted(time))|\(draft.end.formatted(time))|\(draft.isAllDay ? "allDay" : "timed")\""
         let featured = service.featured.map { "\($0.isRunning ? "running" : "soon"):\"\($0.event.title)\"" } ?? "none"
-        return "calendar=\(service.eventAccess) reminders=\(service.reminderAccess) "
+        return "calendar=\(Permission.calendars.status) reminders=\(Permission.reminders.status) "
             + "day=\(page.day.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())) items=\(items.count) "
             + "side=\(side) draft=\(typed) featured=\(featured) takesText=\(island.model.isTakingText) fieldFocus=\(island.isTextFieldFocused)"
     }

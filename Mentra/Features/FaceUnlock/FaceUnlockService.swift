@@ -4,14 +4,14 @@ import Observation
 import os
 
 struct FaceUnlockSetup: Equatable {
-    var camera = AVAuthorizationStatus.notDetermined
+    var camera = false
     var accessibility = false
     var hasFace = false
     var hasPassword = false
 
     var missing: Set<FaceUnlockRequirement> {
         var missing = Set<FaceUnlockRequirement>()
-        if camera != .authorized { missing.insert(.camera) }
+        if !camera { missing.insert(.camera) }
         if !accessibility { missing.insert(.accessibility) }
         if !hasFace { missing.insert(.face) }
         if !hasPassword { missing.insert(.password) }
@@ -60,7 +60,7 @@ final class FaceUnlockService {
     func start() {
         guard observers.isEmpty else { return }
         observers.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            forName: Permissions.didRefresh, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshSetup() }
         })
@@ -70,7 +70,7 @@ final class FaceUnlockService {
     }
 
     func refreshSetup() {
-        setup = FaceUnlockSetup(camera: FaceCamera.authorization, accessibility: AccessibilityAccess.isGranted,
+        setup = FaceUnlockSetup(camera: Permission.camera.isAllowed, accessibility: Permission.macControl.isAllowed,
                                 hasFace: template != nil, hasPassword: keychain.contains(.password))
     }
 
@@ -327,12 +327,6 @@ final class FaceUnlockService {
                 answer.give((try? keychain.data(for: .password)).flatMap { String(data: $0, encoding: .utf8) })
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + 3) { answer.give(nil) }
-        }
-    }
-
-    func requestCameraAccess() {
-        AVCaptureDevice.requestAccess(for: .video) { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.refreshSetup() } }
         }
     }
 }

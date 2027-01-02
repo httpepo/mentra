@@ -142,7 +142,7 @@ actor ClipboardBoard {
         return !types.isEmpty && board.staysOutOfHistories ? types.union([ClipPolicy.concealed]) : types
     }
 
-    private func mayRead() -> Bool {
+    func mayRead() -> Bool {
         guard #available(macOS 15.4, *) else { return true }
         let isAllowed = [.default, .alwaysAllow].contains(board.accessBehavior)
         if !isAllowed, !isRefused { news.yield(.refused) }

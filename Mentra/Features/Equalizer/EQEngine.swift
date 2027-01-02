@@ -1,13 +1,6 @@
 import CoreAudio
 import Foundation
 
-enum CapturePermission: Equatable {
-    case authorized
-    case denied
-    case undetermined
-    case unknown
-}
-
 struct EQTarget: Hashable {
     let bundleID: String
     let name: String
@@ -49,14 +42,14 @@ enum ParkReason: Equatable {
 
 enum EngineState: Equatable {
     case off
-    case needsPermission(CapturePermission)
+    case needsPermission
     case starting(EQTarget)
     case running(EQTarget)
     case parked(ParkReason)
     case failed(String)
 
-    static func graph(_ target: EQTarget, isRunning: Bool, permission: CapturePermission) -> EngineState {
-        isRunning && permission != .undetermined ? .running(target) : .starting(target)
+    static func graph(_ target: EQTarget, isRunning: Bool, permission: PermissionStatus) -> EngineState {
+        isRunning && permission != .notAsked ? .running(target) : .starting(target)
     }
 }
 
@@ -68,7 +61,7 @@ struct GraphSpec: Equatable {
 
 struct EngineInputs {
     var enabled: Bool
-    var permission: CapturePermission
+    var permission: PermissionStatus
     var userAsked: Bool
     var asleep: Bool
     var playing: PlayingApp?
@@ -94,15 +87,9 @@ enum EngineGoal: Equatable {
             self = .idle(.off)
             return
         }
-        switch inputs.permission {
-        case .denied:
-            self = .idle(.needsPermission(.denied))
+        guard inputs.permission == .allowed || inputs.permission == .notAsked && inputs.userAsked else {
+            self = .idle(.needsPermission)
             return
-        case .undetermined where !inputs.userAsked, .unknown where !inputs.userAsked:
-            self = .idle(.needsPermission(inputs.permission))
-            return
-        case .authorized, .undetermined, .unknown:
-            break
         }
         guard !inputs.asleep else {
             self = .idle(.parked(.asleep))

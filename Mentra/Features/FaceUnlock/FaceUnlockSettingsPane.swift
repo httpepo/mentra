@@ -28,12 +28,12 @@ struct FaceUnlockSettingsPane: View {
                 if let notice = service.notice {
                     Text(notice).foregroundStyle(SettingsPalette.caution)
                 }
-                CameraRow(service: service)
-                AccessibilityRow(isGranted: service.setup.accessibility)
+                PermissionRow(.camera)
+                PermissionRow(.macControl)
                 RequirementRow(title: "Face", isMet: service.setup.hasFace,
                                status: service.setup.hasFace ? "Enrolled" : "Not Enrolled") {
                     Button(service.setup.hasFace ? "Enroll Again…" : "Enroll Face…") { enrolling = true }
-                        .disabled(service.setup.camera != .authorized)
+                        .disabled(!Permission.camera.isAllowed)
                 }
                 PasswordRow(service: service)
             } header: {
@@ -130,47 +130,8 @@ private struct RequirementRow<Actions: View>: View {
                     Image(systemName: isMet ? "checkmark.circle.fill" : "circle.dashed")
                         .foregroundStyle(isMet ? SettingsPalette.good : SettingsPalette.note)
                 }
-                .frame(minWidth: 110, alignment: .leading)
+                .frame(minWidth: 110, alignment: .trailing)
             }
-        }
-    }
-}
-
-private struct CameraRow: View {
-    let service: FaceUnlockService
-
-    var body: some View {
-        switch service.setup.camera {
-        case .authorized:
-            RequirementRow(title: "Camera", isMet: true, status: "Allowed") { EmptyView() }
-        case .notDetermined:
-            RequirementRow(title: "Camera", isMet: false, status: "Not Allowed") {
-                Button("Allow Camera…") { service.requestCameraAccess() }
-            }
-        default:
-            RequirementRow(title: "Camera", isMet: false, status: "Denied") {
-                Button("Open Settings…") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
-                }
-            }
-        }
-    }
-}
-
-private struct AccessibilityRow: View {
-    let isGranted: Bool
-
-    var body: some View {
-        RequirementRow(title: AccessibilityAccess.name, isMet: isGranted, status: isGranted ? "Granted" : "Not Granted") {
-            if !isGranted {
-                Button("Grant Access…", action: AccessibilityAccess.request)
-                if AccessibilityAccess.steps == nil {
-                    Button("Open Settings…", action: AccessibilityAccess.openSettings)
-                }
-            }
-        }
-        if !isGranted, let steps = AccessibilityAccess.steps {
-            Text(steps).foregroundStyle(SettingsPalette.note)
         }
     }
 }
@@ -235,7 +196,7 @@ private struct TestRow: View {
     var body: some View {
         LabeledContent {
             Button("Test") { service.runTest() }
-                .disabled(!service.setup.hasFace || service.setup.camera != .authorized || isRunning)
+                .disabled(!service.setup.hasFace || !Permission.camera.isAllowed || isRunning)
         } label: {
             Text("Test Face Unlock")
             Text(result).foregroundStyle(SettingsPalette.note)

@@ -17,7 +17,7 @@ struct EQAppInfo {
 @Observable
 final class EqualizerService {
     private(set) var state: EngineState = .off
-    private(set) var permission: CapturePermission = .unknown
+    private var permission = PermissionStatus.notAsked
     private(set) var isEnabled = false
     private(set) var profiles = EQProfiles()
     private(set) var recentApps: [String] = []
@@ -36,7 +36,6 @@ final class EqualizerService {
     @ObservationIgnored private var outputListener: HALListener?
     @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     @ObservationIgnored private var wakeUp: Task<Void, Never>?
-    @ObservationIgnored private var permissionPoll: Task<Void, Never>?
     @ObservationIgnored private var appInfo: [String: EQAppInfo] = [:]
     @ObservationIgnored private var nextRequestID = 0
 
@@ -50,7 +49,7 @@ final class EqualizerService {
         isEnabled = Prefs.get(Prefs.equalizerEnabled)
         profiles = EQProfiles(json: Prefs.get(Prefs.equalizerProfiles))
         recentApps = Self.recentApps(from: Prefs.get(Prefs.equalizerRecentApps))
-        permission = CapturePermission.current()
+        permission = Permission.systemAudio.status
         followNowPlaying()
         listenToHardware()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -64,7 +63,7 @@ final class EqualizerService {
             service.reconcile()
         }
         observe(.default, UserDefaults.didChangeNotification) { $0.preferencesChanged() }
-        observe(.default, NSApplication.didBecomeActiveNotification) { $0.refreshPermission() }
+        observe(.default, Permissions.didRefresh) { $0.refreshPermission() }
         reconcile()
     }
 
@@ -72,16 +71,8 @@ final class EqualizerService {
         Prefs.set(Prefs.equalizerEnabled, enabled)
         isEnabled = enabled
         if enabled {
-            askForAccess()
-        } else {
-            reconcile()
-        }
-    }
-
-    func askForAccess() {
-        userAsked = true
-        if permission == .undetermined || permission == .unknown {
-            graph.requestPermission()
+            userAsked = true
+            if Permission.systemAudio.status == .notAsked { Permission.systemAudio.allow() }
         }
         reconcile()
     }
@@ -154,7 +145,6 @@ final class EqualizerService {
             run(spec)
         }
         scheduleWakeUp(at: inputs.nextChange)
-        updatePermissionPoll()
     }
 
     private func readInputs() -> EngineInputs {
@@ -284,25 +274,10 @@ final class EqualizerService {
     }
 
     private func refreshPermission() {
-        let current = CapturePermission.current()
+        let current = Permission.systemAudio.status
         guard current != permission else { return }
         permission = current
         reconcile()
-    }
-
-    private func updatePermissionPoll() {
-        guard isEnabled, userAsked, permission == .undetermined else {
-            permissionPoll?.cancel()
-            permissionPoll = nil
-            return
-        }
-        guard permissionPoll == nil else { return }
-        permissionPoll = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                self?.refreshPermission()
-            }
-        }
     }
 
     private func scheduleWakeUp(at date: Date?) {
