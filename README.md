@@ -100,33 +100,36 @@ macOS asks for each permission the first time a feature needs it, never at launc
 
 | Permission | When macOS asks | Used for |
 | --- | --- | --- |
-| System & App Protection Override, called Accessibility before macOS 27.3 | When you choose **Grant Access…** under **Settings > Overlays**, **Settings > Face Unlock** or **Settings > Clipboard** | Replacing the volume and brightness HUD, typing your password at the lock screen, and pasting a copy with a click |
-| Camera | When you choose **Allow Camera…** or **Enroll Face…** under **Settings > Face Unlock** | Recognizing your face |
+| System & App Protection Override, called Accessibility before macOS 27.3 | Never on macOS 27.3 and later. See [Let Mentra control your Mac](#let-mentra-control-your-mac) | Replacing the volume and brightness HUD, typing your password at the lock screen, and pasting a copy with a click |
+| Camera | When you click **Allow…** under **Settings > Face Unlock** | Recognizing your face |
 | System audio recording | When you turn on **Equalizer** under **Settings > Equalizer** | Processing the playing app's sound |
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
 | Location | When you turn on **Use Precise Location** under **Settings > Weather** | Weather for your exact position |
-| Calendars | When you click **Allow Calendar Access…** on the Calendar page or under **Settings > Calendar** | Showing your events and adding the ones you type |
+| Calendars | When you click **Allow…** on the Calendar page or under **Settings > Calendar** | Showing your events and adding the ones you type |
 | Reminders | When you turn on **Show Reminders** under **Settings > Calendar** | Showing the reminders due each day and completing them |
 | Automation | The first time you open the player while Music or Spotify plays | Favorite in Music, and shuffle and repeat in Spotify |
-| Apple Music | When you choose **Allow Apple Music…** under **Settings > Music** | Finding animated artwork through MusicKit |
+| Media & Apple Music | When you click **Allow…** under **Settings > Music** | Finding animated artwork through MusicKit |
+| Paste from Other Apps | Never. macOS allows it until you turn it off in System Settings | Keeping what you copy on the Clipboard page |
+
+Under **Settings**, each permission that a page uses has a row that says **Allowed** or **Not Allowed**. **Allow…** lets macOS ask. macOS asks only once, so after a refusal the button opens the right page of System Settings, and the row says what to choose there. Bluetooth and Automation have no row. Find them in System Settings under **Privacy & Security**.
 
 ### Let Mentra control your Mac
 
 The volume and brightness keys, pasting with a click and Face Unlock share one permission. macOS 27.3 and later calls it **System & App Protection Override** and shows no dialog for it. You give it in System Settings:
 
-1. Click **Grant Access…** under **Settings > Overlays**, **Settings > Face Unlock** or **Settings > Clipboard**. System Settings opens on the right page.
-2. Click **+** and choose **Mentra** under **Recently Requested**. Mentra leaves that list after 8 minutes. To bring it back, click **Grant Access…** again.
+1. Click **Allow…** beside **System & App Protection Override** under **Settings > Overlays**, **Settings > Face Unlock** or **Settings > Clipboard**. System Settings opens on the right page.
+2. Click **+** and choose **Mentra** under **Recently Requested**. Mentra leaves that list after 8 minutes. To bring it back, click **Allow…** again.
 3. Click **Override System Protections**, confirm each item, and enter your password.
 
 macOS warns that an app with this permission can read and control everything on your Mac. Mentra uses it to catch the volume and brightness keys, to press Command-V, and to type your password at the lock screen.
 
 **Choose Apps** is not enough. With it, macOS keeps the volume and brightness keys from Mentra and drops the keys that Mentra presses. If you chose it, select Mentra in the list, click **−**, and start again.
 
-Before macOS 27.3, **Grant Access…** opens a dialog of macOS that leads to **Accessibility** in System Settings.
+Before macOS 27.3, **Allow…** opens a dialog of macOS that leads to **Accessibility** in System Settings.
 
 ### Keep permissions after an update
 
-Permissions carry over from build to build while the signing certificate stays the same. After a change of certificate, an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and choose **Grant Access…**:
+Permissions carry over from build to build while the signing certificate stays the same. After a change of certificate, an earlier Accessibility grant stops matching even though System Settings still lists Mentra. To grant it again, run this command, then relaunch Mentra and click **Allow…** again:
 
 ```bash
 tccutil reset Accessibility app.mentra.Mentra
