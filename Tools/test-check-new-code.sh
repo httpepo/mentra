@@ -45,7 +45,8 @@ permission='permission handled outside Core/Permissions'
 expect "$permission" 'the location row of 1.0.0' 662efd7^ 662efd7
 expect "$permission" 'the Apple Music button of 1.0.0' ee806a3^ ee806a3
 expect "$permission" 'the calendar access row of 1.5.0' 5e14dc6^ 5e14dc6
-expect "$permission" 'the Grant Access button that 1.8.0 copied' 3feaa96^ 3feaa96
+expect "$permission" 'the Grant Access button of 1.0.0' 49031c8^ 49031c8
+expect "$permission" 'the camera row of 1.0.0' 383d9e3^ 383d9e3
 
 canvas='/// The window canvas: room for the largest island'
 expect_change "$comment" 'an old comment with new words' Metrics.swift \
@@ -73,9 +74,16 @@ expect_change "$permission" 'a status with words of its own' $pane 'Form { }' 'F
 expect_change "$permission" 'a button with words of its own' $pane 'Form { }' 'Form { Button("Allow Microphone…") { service.ask() } }'
 expect_change "$permission" 'a page of System Settings opened by hand' $pane 'Form { }' \
   'Form { Link("Settings", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!) }'
+for call in 'CBCentralManager.authorization' 'AVAudioApplication.shared.recordPermission' 'CLServiceSession(authorization: .whenInUse)' \
+  'store.requestAccess(to: .event) { _, _ in }' 'store.requestAccess(\n  for: .contacts) { _, _ in }' 'INPreferences.requestSiriAuthorization { _ in }'; do
+  expect_change "$permission" "$call" $pane 'Form { }' "Form { }\nlet answer = $call"
+done
 expect_change nothing 'a new permission in the shared row' $pane 'Form { }' 'Form { PermissionRow(.microphone) }'
 expect_change nothing 'a new permission declared in its place' Mentra/Core/Permissions/KnownPermissions.swift 'extension Permission { }' \
   'extension Permission { static let microphone = Permission("Microphone", page: "Privacy_Microphone", read: { .notAsked }, ask: { }) }'
+
+expect_change nothing 'an approved text about something else' $pane 'Form { }' \
+  'Form { Text("Denied") } // owner-approved: the login failed, until 2999-12-31, by Pepo'
 
 approval='let size = 3 // owner-approved: a linter reads this line, until'
 expect_change nothing 'an approval that still holds' Size.swift 'let size = 3' "$approval 2999-12-31, by Pepo"

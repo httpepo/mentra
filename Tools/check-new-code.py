@@ -33,12 +33,15 @@ Every macOS permission looks and works the same in Mentra, so this code belongs 
 Declare the permission as one Permission in Mentra/Core/Permissions/KnownPermissions.swift.
 Show it with PermissionRow(.name). Outside Settings, use PermissionButton(.name).
 Read it with Permission.name.isAllowed each time you need it, and never keep the answer in a property.
-Ask with Permission.name.allow(), and observe Permissions.didRefresh to hear of a change."""
+Ask with Permission.name.allow(), and observe Permissions.didRefresh to hear of a change.
+A line that is not about a macOS permission needs the owner's yes. Then end it with:
+  // owner-approved: <what it is about>, until <YYYY-MM-DD>, by <name>"""
 
 PERMISSIONS = "Mentra/Core/Permissions/"
 
 PERMISSION_CODE = re.compile(
-    r"\bauthorizationStatus\b|\brequest(?:Access\(for:|FullAccessTo|WriteOnlyAccess|RecordPermission|(?:WhenInUse|Always)?Authorization\b)|"
+    r"\bauthorizationStatus\b|\brequest(?:Access\(\s*(?:for:|to:|$)|FullAccessTo|WriteOnlyAccess|RecordPermission|\w*Authorization\b)|"
+    r"\brecordPermission\b|\bCB\w*Manager\.authorization\b|\bCLServiceSession\(|"
     r"\b(?:Music|CBManager|Recognizer)Authorization\b|\bAXIsProcessTrusted|\bkAXTrustedCheck|\bCG(?:Request|Preflight)\w+Access\b|"
     r"\bIOHID(?:Request|Check)Access\b|\bTCCAccess|\bkTCCService|\bAEDeterminePermission|\bPrivacy_[A-Z][a-z]|"
     r"\"(?:Not )?(?:Allowed|Granted|Authorized)\"|\"Denied\"|\"(?:Allow|Grant) ?[^\"]*…\"")
