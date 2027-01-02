@@ -70,6 +70,13 @@ final class DebugCommands {
             } else {
                 NSLog("Mentra debug: settings needs close|\(SettingsPane.allCases.map(\.rawValue).joined(separator: "|"))")
             }
+        case "permission":
+            let fields = argument.split(separator: " ").map(String.init)
+            let statuses: [String: PermissionStatus] = ["notAsked": .notAsked, "allowed": .allowed, "denied": .denied]
+            guard fields.count == 2, fields[1] == "real" || statuses[fields[1]] != nil else {
+                return NSLog("Mentra debug: permission needs PAGE notAsked|allowed|denied|real, with the page as in Privacy_PAGE")
+            }
+            Permissions.shared.pretend(statuses[fields[1]], page: "Privacy_\(fields[0])")
         case "pref":
             let fields = argument.split(separator: " ", maxSplits: 1).map(String.init)
             guard fields.count == 2, Bundle.main.bundleIdentifier != "app.mentra.Mentra" else {
