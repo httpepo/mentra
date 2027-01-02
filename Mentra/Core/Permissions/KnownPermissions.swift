@@ -146,7 +146,8 @@ private enum SystemAudioAccess {
             var tap = AudioObjectID(kAudioObjectUnknown)
             if AudioHardwareCreateProcessTap(description, &tap) == noErr { AudioHardwareDestroyProcessTap(tap) }
         }.value
-        while status == .notAsked { try? await Task.sleep(for: .seconds(1)) }
+        let deadline = ContinuousClock.now + .seconds(300)
+        while status == .notAsked, .now < deadline { try? await Task.sleep(for: .seconds(1)) }
     }
 }
 

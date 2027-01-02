@@ -17,7 +17,6 @@ struct EQAppInfo {
 @Observable
 final class EqualizerService {
     private(set) var state: EngineState = .off
-    private var permission = PermissionStatus.notAsked
     private(set) var isEnabled = false
     private(set) var profiles = EQProfiles()
     private(set) var recentApps: [String] = []
@@ -49,7 +48,6 @@ final class EqualizerService {
         isEnabled = Prefs.get(Prefs.equalizerEnabled)
         profiles = EQProfiles(json: Prefs.get(Prefs.equalizerProfiles))
         recentApps = Self.recentApps(from: Prefs.get(Prefs.equalizerRecentApps))
-        permission = Permission.systemAudio.status
         followNowPlaying()
         listenToHardware()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -59,11 +57,10 @@ final class EqualizerService {
         }
         observe(workspace, NSWorkspace.didWakeNotification) { service in
             service.asleep = false
-            service.refreshPermission()
             service.reconcile()
         }
         observe(.default, UserDefaults.didChangeNotification) { $0.preferencesChanged() }
-        observe(.default, Permissions.didRefresh) { $0.refreshPermission() }
+        observe(.default, Permissions.didRefresh) { $0.reconcile() }
         reconcile()
     }
 
@@ -140,7 +137,7 @@ final class EqualizerService {
         case .run(let spec) where spec == failedSpec:
             break
         case .run(let spec) where spec == request?.spec:
-            show(.graph(spec.target, isRunning: graphIsRunning, permission: permission))
+            show(.graph(spec.target, isRunning: graphIsRunning, permission: Permission.systemAudio.status))
         case .run(let spec):
             run(spec)
         }
@@ -149,7 +146,7 @@ final class EqualizerService {
 
     private func readInputs() -> EngineInputs {
         let now = Date()
-        var inputs = EngineInputs(enabled: isEnabled, permission: permission, userAsked: userAsked, asleep: asleep,
+        var inputs = EngineInputs(enabled: isEnabled, permission: Permission.systemAudio.status, userAsked: userAsked, asleep: asleep,
                                   playing: lastPlayed, output: nil, processes: [], now: now)
         if isEnabled, let playing = lastPlayed, playing.isAudible(at: now) {
             inputs.output = EQOutput.current()
@@ -176,7 +173,7 @@ final class EqualizerService {
         switch outcome {
         case .running:
             graphIsRunning = true
-            show(.graph(request.spec.target, isRunning: true, permission: permission))
+            show(.graph(request.spec.target, isRunning: true, permission: Permission.systemAudio.status))
         case .failed(let message):
             NSLog("Mentra: equalizer could not start on \(request.spec.target.bundleID): \(message)")
             failedSpec = request.spec
@@ -270,13 +267,6 @@ final class EqualizerService {
         graph.forget()
         request = nil
         listenToHardware()
-        reconcile()
-    }
-
-    private func refreshPermission() {
-        let current = Permission.systemAudio.status
-        guard current != permission else { return }
-        permission = current
         reconcile()
     }
 

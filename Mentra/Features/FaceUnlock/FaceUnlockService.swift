@@ -4,15 +4,13 @@ import Observation
 import os
 
 struct FaceUnlockSetup: Equatable {
-    var camera = false
-    var accessibility = false
     var hasFace = false
     var hasPassword = false
 
-    var missing: Set<FaceUnlockRequirement> {
+    @MainActor var missing: Set<FaceUnlockRequirement> {
         var missing = Set<FaceUnlockRequirement>()
-        if !camera { missing.insert(.camera) }
-        if !accessibility { missing.insert(.accessibility) }
+        if !Permission.camera.isAllowed { missing.insert(.camera) }
+        if !Permission.macControl.isAllowed { missing.insert(.accessibility) }
         if !hasFace { missing.insert(.face) }
         if !hasPassword { missing.insert(.password) }
         return missing
@@ -70,8 +68,7 @@ final class FaceUnlockService {
     }
 
     func refreshSetup() {
-        setup = FaceUnlockSetup(camera: Permission.camera.isAllowed, accessibility: Permission.macControl.isAllowed,
-                                hasFace: template != nil, hasPassword: keychain.contains(.password))
+        setup = FaceUnlockSetup(hasFace: template != nil, hasPassword: keychain.contains(.password))
     }
 
     private func followLock() {
