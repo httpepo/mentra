@@ -33,17 +33,6 @@ final class EQAudioGraph {
         }
     }
 
-    func requestPermission() {
-        queue.async {
-            let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
-            description.isPrivate = true
-            var tap = AudioObjectID(kAudioObjectUnknown)
-            if AudioHardwareCreateProcessTap(description, &tap) == noErr {
-                AudioHardwareDestroyProcessTap(tap)
-            }
-        }
-    }
-
     func forget() {
         queue.async { [self] in live = nil }
     }

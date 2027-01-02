@@ -10,15 +10,8 @@ struct ClipboardSettingsPane: View {
         Form {
             Section {
                 Toggle("Keep What You Copy", isOn: $isEnabled)
-                if service.isRefused {
-                    LabeledContent("Reading the Clipboard") {
-                        HStack {
-                            Text("Not Allowed").foregroundStyle(SettingsPalette.note)
-                            Button("Open System Settings…") {
-                                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard")!)
-                            }
-                        }
-                    }
+                if isEnabled {
+                    PermissionRow(.clipboard)
                 }
             } footer: {
                 Text("Text, links, images and files that you copy show up on the Clipboard page of the island. Mentra skips what password apps and private browser windows copy.")
@@ -44,7 +37,7 @@ struct ClipboardSettingsPane: View {
             }
 
             Section {
-                AccessibilityAccessRows()
+                PermissionRow(.macControl)
             } header: {
                 Text("Paste with a Click")
             } footer: {

@@ -190,22 +190,16 @@ enum WeatherFailure: Error, Equatable {
     case requestFailed(reason: String)
 }
 
-enum LocationPermission: Equatable {
-    case notDetermined, denied, granted
-}
-
 enum LocationSource: Equatable {
     case manual(Place)
     case device
     case approximate
 
-    init(manualPlace: Place?, usePreciseLocation: Bool, permission: LocationPermission) {
+    init(manualPlace: Place?, usesDevice: Bool) {
         if let manualPlace {
             self = .manual(manualPlace)
-        } else if usePreciseLocation, permission == .granted {
-            self = .device
         } else {
-            self = .approximate
+            self = usesDevice ? .device : .approximate
         }
     }
 }

@@ -55,39 +55,11 @@ struct HUDSettingsSection: View {
     var body: some View {
         Section {
             Toggle("Replace System HUD", isOn: $replaceSystemHUD)
-            AccessibilityAccessRows()
+            PermissionRow(.macControl)
         } header: {
             Text("Volume and Brightness")
         } footer: {
-            Text("Without Accessibility access, or with this off, the notch still shows volume changes, but the system HUD appears too.")
-        }
-    }
-}
-
-struct AccessibilityAccessRows: View {
-    @State private var isTrusted = AXIsProcessTrusted()
-
-    var body: some View {
-        LabeledContent("Accessibility Access") {
-            Label {
-                Text(isTrusted ? "Granted" : "Not Granted")
-            } icon: {
-                Image(systemName: isTrusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(isTrusted ? SettingsPalette.good : SettingsPalette.caution)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            isTrusted = AXIsProcessTrusted()
-        }
-        if !isTrusted {
-            HStack {
-                Button("Grant Access…") {
-                    AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-                }
-                Button("Open Accessibility Settings…") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                }
-            }
+            Text("Without this access, or with Replace System HUD off, the notch still shows volume changes, but the system HUD appears too.")
         }
     }
 }

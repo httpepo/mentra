@@ -10,8 +10,8 @@ import tokenize
 
 USAGE = """usage: Tools/check-new-code.py [BASE [COMMIT]]
 
-Fails when the code has a comment that BASE does not have, an old comment with a new word in it, or
-one more SwiftUI animation that never ends.
+Fails when the code has a comment that BASE does not have, an old comment with a new word in it,
+one more SwiftUI animation that never ends, or a macOS permission handled outside Mentra/Core/Permissions.
 BASE is where the branch left it, origin/main by default. COMMIT is the files on disk by default."""
 
 COMMENT_ADVICE = """
@@ -27,6 +27,24 @@ For a mark that moves in a loop, use .loopedByWindowServer(_:) from Mentra/Islan
 For the song's position, use SongClock from Mentra/Features/NowPlaying/NowPlayingViews.swift.
 An animation that leaves the screen within seconds needs the owner's yes. Then end its line with:
   // owner-approved: <why it ends>, until <YYYY-MM-DD>, by <name>"""
+
+PERMISSION_ADVICE = """
+Every macOS permission looks and works the same in Mentra, so this code belongs to one place.
+Declare the permission as one Permission in Mentra/Core/Permissions/KnownPermissions.swift.
+Show it with PermissionRow(.name). Outside Settings, use PermissionButton(.name).
+Read it with Permission.name.isAllowed each time you need it, and never keep the answer in a property.
+Ask with Permission.name.allow(), and observe Permissions.didRefresh to hear of a change.
+A line that is not about a macOS permission needs the owner's yes. Then end it with:
+  // owner-approved: <what it is about>, until <YYYY-MM-DD>, by <name>"""
+
+PERMISSIONS = "Mentra/Core/Permissions/"
+
+PERMISSION_CODE = re.compile(
+    r"\bauthorizationStatus\b|\brequest(?:Access\(\s*(?:for:|to:|$)|FullAccessTo|WriteOnlyAccess|RecordPermission|\w*Authorization\b)|"
+    r"\brecordPermission\b|\bCB\w*Manager\.authorization\b|\bCLServiceSession\(|"
+    r"\b(?:Music|CBManager|Recognizer)Authorization\b|\bAXIsProcessTrusted|\bkAXTrustedCheck|\bCG(?:Request|Preflight)\w+Access\b|"
+    r"\bIOHID(?:Request|Check)Access\b|\bTCCAccess|\bkTCCService|\bAEDeterminePermission|\bPrivacy_[A-Z][a-z]|"
+    r"\"(?:Not )?(?:Allowed|Granted|Authorized)\"|\"Denied\"|\"(?:Allow|Grant) ?[^\"]*…\"")
 
 ENDLESS_ANIMATION = re.compile(r"\bTimelineView\(\s*\.animation\b|\.repeatForever\(|\.phaseAnimator\((?!.*\btrigger:)|"
                                r"\.symbolEffect\(\s*\.(?:breathe|pulse|variableColor|rotate|wiggle|bounce)\b(?!.*\bvalue:)")
@@ -241,10 +259,22 @@ def new_comments(old, new):
             source.subtract(wanted)
 
 
-def endless_animations(path, text):
+def lines_with(pattern, path, text):
     if not (path.startswith("Mentra/") and path.endswith(".swift")):
         return []
-    return [[Line(path, number, " ".join(line.split()))] for number, line in enumerate(text.split("\n"), 1) if ENDLESS_ANIMATION.search(line)]
+    return [[Line(path, number, " ".join(line.split()))] for number, line in enumerate(text.split("\n"), 1) if pattern.search(line)]
+
+
+def endless_animations(path, text):
+    return lines_with(ENDLESS_ANIMATION, path, text)
+
+
+def scattered_permissions(path, text):
+    return [] if path.startswith(PERMISSIONS) else lines_with(PERMISSION_CODE, path, text)
+
+
+def new_lines(old, new):
+    return unmatched(new, [line.text for [line] in old])
 
 
 def new_animations(old, new):
@@ -290,6 +320,8 @@ def problems(base, commit):
         yield line, "new or reworded comment", COMMENT_ADVICE
     for line in additions(endless_animations, new_animations):
         yield line, "SwiftUI animation that never ends", ANIMATION_ADVICE
+    for line in additions(scattered_permissions, new_lines):
+        yield line, "permission handled outside Core/Permissions", PERMISSION_ADVICE
 
     where = [commit] if commit else ["--untracked"]
     approved = git("grep", "-lz", "-e", "owner-approved:", *where, expected=(0, 1)).split("\0")

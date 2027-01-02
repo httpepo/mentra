@@ -27,7 +27,6 @@ final class ClipboardService {
     private(set) var config = ClipboardConfig.current
     private(set) var history = ClipHistory()
     private(set) var isLocked = false
-    private(set) var isRefused = false
 
     @ObservationIgnored let board: ClipboardBoard
     @ObservationIgnored private let vault: ClipVault
@@ -60,11 +59,12 @@ final class ClipboardService {
 
     var hasPage: Bool { config.isEnabled && !history.clips.isEmpty }
 
-    var canPaste: Bool { !Self.isPrivate && PasteKey.isAllowed }
+    var canPaste: Bool { !Self.isPrivate && Permission.macControl.isAllowed }
 
     func start() {
         guard observers.isEmpty else { return }
         observe(.default, UserDefaults.didChangeNotification) { service, _ in service.apply(.current) }
+        observe(.default, Permissions.didRefresh) { service, _ in service.askWhetherBoardIsRefused() }
         if !Self.isPrivate {
             observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification) { service, note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -157,6 +157,7 @@ final class ClipboardService {
     private func updateWatch() {
         let app = Self.isPrivate ? nil : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         Task { if config.isEnabled { await board.watch(frontApp: app) } else { await board.rest() } }
+        askWhetherBoardIsRefused()
     }
 
     func frontAppChanged(to app: String?) {
@@ -167,7 +168,7 @@ final class ClipboardService {
         switch event {
         case .copied(let clip, let contents):
             guard config.isEnabled else { return }
-            isRefused = false
+            ClipboardAccess.isRefused = false
             var next = history
             lastCopied = next.add(clip, limit: config.limit)
             if let lastCopied { write { await $0.store(contents, for: lastCopied) } }
@@ -175,8 +176,13 @@ final class ClipboardService {
         case .wiped:
             if let lastCopied { change { $0.forget(lastCopied) } }
         case .refused:
-            isRefused = true
+            ClipboardAccess.isRefused = true
         }
+    }
+
+    private func askWhetherBoardIsRefused() {
+        guard config.isEnabled else { return }
+        Task { ClipboardAccess.isRefused = await !board.mayRead() }
     }
 
     private func change(_ edit: (inout ClipHistory) -> Void) {

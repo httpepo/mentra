@@ -8,6 +8,9 @@ struct EqualizerSettingsPane: View {
         Form {
             Section {
                 Toggle("Equalizer", isOn: Binding(get: { service.isEnabled }, set: { service.setEnabled($0) }))
+                if service.isEnabled {
+                    PermissionRow(.systemAudio)
+                }
                 EQStatusRow(service: service)
             } footer: {
                 Text("Mentra equalizes the app that is playing, with that app's own curve. Audio is processed live on this Mac and never recorded.")
@@ -88,14 +91,6 @@ private struct EQStatusRow: View {
             HStack(spacing: 8) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(summary).foregroundStyle(SettingsPalette.note).fixedSize()
-                switch service.state {
-                case .needsPermission(.denied):
-                    Button("Open Privacy Settings") { NSWorkspace.shared.open(CapturePermission.settingsURL) }
-                case .needsPermission:
-                    Button("Allow…") { service.askForAccess() }
-                default:
-                    EmptyView()
-                }
             }
         }
         if let detail {
@@ -106,9 +101,8 @@ private struct EQStatusRow: View {
     private var summary: String {
         switch service.state {
         case .off: "Off"
-        case .needsPermission(.denied): "No audio access"
-        case .needsPermission: "Needs audio access"
-        case .starting(let target): service.permission == .undetermined ? "Waiting for permission" : "Starting on \(target.name)…"
+        case .needsPermission: "Waiting for permission"
+        case .starting(let target): Permission.systemAudio.isAllowed ? "Starting on \(target.name)…" : "Waiting for permission"
         case .running(let target): "Running on \(target.name)"
         case .parked(.nothingPlaying): "Waiting for an app to play"
         case .parked(.asleep): "Paused while the Mac sleeps"
@@ -121,14 +115,6 @@ private struct EQStatusRow: View {
 
     private var detail: String? {
         switch service.state {
-        case .needsPermission(.denied):
-            "Allow Mentra to record system audio in Privacy & Security. It only processes the app it equalizes."
-        case .needsPermission(.unknown):
-            "macOS didn't say whether Mentra may access app audio. Allow it if macOS asks."
-        case .needsPermission:
-            "macOS asks once. Mentra only processes the sound of the app it equalizes."
-        case .starting where service.permission == .undetermined:
-            "Choose Allow in the dialog macOS shows."
         case .parked(.aggregateOutput(let device)):
             "\(device) is a multi-output or aggregate device, which the equalizer can't play through. Choose another output to equalize."
         case .failed(let message):

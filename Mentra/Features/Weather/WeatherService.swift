@@ -34,20 +34,17 @@ struct ResolvedLocation: Equatable {
 final class WeatherService {
     private(set) var state: WeatherState = .idle
     private(set) var config = WeatherConfig.current
-    private(set) var permission: LocationPermission
     private(set) var location: ResolvedLocation?
 
-    private let locator: DeviceLocator
+    private let locator = DeviceLocator()
     private let session: URLSession
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
-    @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var loadedSource: LocationSource?
     @ObservationIgnored private var lastAttempt = Date.distantPast
 
     init() {
-        let locator = DeviceLocator()
-        self.locator = locator
-        permission = locator.permission
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -55,13 +52,9 @@ final class WeatherService {
     }
 
     func start() {
-        guard defaultsObserver == nil else { return }
-        locator.onPermissionChange = { [weak self] in self?.permissionChanged(to: $0) }
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.apply(.current) }
-        }
+        guard observers.isEmpty else { return }
+        observe(UserDefaults.didChangeNotification) { $0.apply(.current) }
+        observe(Permissions.didRefresh) { $0.reloadFromNewSource() }
         if let cached = Self.loadCache() { state = .loaded(cached) }
         if config.isEnabled { resume() }
     }
@@ -89,42 +82,40 @@ final class WeatherService {
         apply(.current)
     }
 
-    func requestLocationPermission() {
-        locator.requestPermission()
-    }
-
     func searchCities(named name: String) async throws -> [Place] {
         let language = Locale.current.language.languageCode?.identifier ?? "en"
         return try WeatherAPI.parseCitySearch(await fetch(WeatherAPI.citySearchURL(for: name, language: language)))
     }
 
     var source: LocationSource {
-        LocationSource(manualPlace: config.manualPlace, usePreciseLocation: config.usePreciseLocation,
-                       permission: permission)
+        LocationSource(manualPlace: config.manualPlace,
+                       usesDevice: config.usePreciseLocation && Permission.location.isAllowed)
+    }
+
+    private func observe(_ name: Notification.Name, _ handler: @escaping @MainActor (WeatherService) -> Void) {
+        observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { handler(self) } }
+        })
     }
 
     private func apply(_ new: WeatherConfig) {
         guard new != config else { return }
         let old = config
-        let oldSource = source
         config = new
-        if new.usePreciseLocation, !old.usePreciseLocation, permission == .notDetermined {
-            locator.requestPermission()
+        if new.usePreciseLocation, !old.usePreciseLocation, Permission.location.status == .notAsked {
+            Permission.location.allow()
         }
         if !new.isEnabled {
             pause()
         } else if !old.isEnabled {
             resume()
-        } else if source != oldSource {
-            reload()
+        } else {
+            reloadFromNewSource()
         }
     }
 
-    private func permissionChanged(to new: LocationPermission) {
-        guard new != permission else { return }
-        let oldSource = source
-        permission = new
-        if config.isEnabled, source != oldSource { reload() }
+    private func reloadFromNewSource() {
+        if config.isEnabled, source != loadedSource { reload() }
     }
 
     private func resume() {
@@ -148,6 +139,7 @@ final class WeatherService {
 
     private func reload() {
         refreshTask?.cancel()
+        loadedSource = source
         lastAttempt = .now
         state = .loading(previous: state.snapshot)
         refreshTask = Task {

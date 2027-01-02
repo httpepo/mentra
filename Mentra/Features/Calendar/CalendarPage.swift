@@ -32,17 +32,15 @@ struct CalendarPage: View {
     }
 
     @ViewBuilder private func dayColumn(now: Date) -> some View {
-        switch service.eventAccess {
+        switch Permission.calendars.status {
         case .allowed:
             AgendaList(service: service, items: items, day: state.day, now: now, side: $state.side)
         case .notAsked:
             AccessNotice(symbol: "calendar", title: "See Your Day Here",
-                         detail: "Mentra shows the events of the Calendar app and sends them nowhere.",
-                         action: "Allow Calendar Access…") { service.requestAccess(to: .events) }
+                         detail: "Mentra shows the events of the Calendar app and sends them nowhere.")
         case .denied:
             AccessNotice(symbol: "calendar.badge.exclamationmark", title: "Calendar Access Is Off",
-                         detail: "Turn on full access for Mentra in System Settings.",
-                         action: "Open System Settings…") { CalendarInfo.Kind.events.openPrivacySettings() }
+                         detail: Permission.calendars.steps)
         }
     }
 
@@ -69,8 +67,6 @@ private struct AccessNotice: View {
     let symbol: String
     let title: String
     let detail: String
-    let action: String
-    let perform: () -> Void
 
     var body: some View {
         VStack(spacing: 6) {
@@ -84,7 +80,7 @@ private struct AccessNotice: View {
                 .foregroundStyle(.white.opacity(0.55))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 240)
-            Button(action, action: perform)
+            PermissionButton(.calendars)
                 .buttonStyle(CapsuleButtonStyle())
                 .padding(.top, 3)
         }
@@ -130,13 +126,6 @@ struct CircleButton: View {
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
-    }
-}
-
-extension CalendarInfo.Kind {
-    func openPrivacySettings() {
-        let pane = self == .events ? "Privacy_Calendars" : "Privacy_Reminders"
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
     }
 }
 

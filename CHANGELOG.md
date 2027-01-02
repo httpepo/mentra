@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Every macOS permission looks and works the same under **Settings**. A row says **Allowed** or **Not Allowed**, and follows a change in System Settings when you return to Mentra. **Allow…** lets macOS ask. When macOS does not ask, the button opens the right page of System Settings, and the row says what to choose there.
+
+### Fixed
+
+- Mentra uses your location when you have allowed it. It missed the answer that macOS gives while Mentra starts. So **Settings > Weather** asked for a permission it already had, the button did nothing, and the weather page estimated your city from your IP address.
+- The button that lets Mentra control the Mac works on macOS 27.3 and later, under **Settings > Overlays**, **Settings > Face Unlock** and **Settings > Clipboard**. macOS stopped showing its dialog for apps like Mentra, so **Grant Access…** did nothing. The button, now **Allow…**, opens **System & App Protection Override** in System Settings.
+- Mentra counts this permission as given only when it may control the whole Mac. macOS 27.3 and later can also let an app control a few chosen apps. macOS then keeps the volume keys from Mentra and drops the keys that Mentra presses, and Mentra said **Granted** all the same.
+
 ## [1.8.0] - 2027-01-01
 
 ### Added

@@ -73,7 +73,7 @@ private struct AnimatedArtworkSection: View {
     var body: some View {
         Section {
             Toggle("Animated Artwork", isOn: $isOn)
-            LabeledContent("Apple Music") { PermissionControl(artwork: artwork) }
+            PermissionRow(.appleMusic)
             LabeledContent("Status") { AccessStatus(access: artwork.access) }
             SecureField("Developer Token", text: $draft, prompt: Text("Paste a token"))
             if let problem = draftProblem {
@@ -122,28 +122,6 @@ private struct AnimatedArtworkSection: View {
         guard let token = artwork.savedToken else { return "No token saved" }
         let date = token.expires.formatted(date: .abbreviated, time: .omitted)
         return token.expires > .now ? "Token saved, valid until \(date)" : "The saved token expired on \(date)"
-    }
-}
-
-private struct PermissionControl: View {
-    let artwork: AnimatedArtwork
-
-    var body: some View {
-        switch artwork.permission {
-        case .notAsked:
-            Button("Allow Apple Music…") { artwork.askForAppleMusic() }
-        case .allowed:
-            Label("Allowed", systemImage: "checkmark.circle.fill")
-        case .denied:
-            HStack {
-                Text("Not Allowed").foregroundStyle(SettingsPalette.note)
-                Button("Open Privacy Settings…") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Media")!)
-                }
-            }
-        case .restricted:
-            Text("Blocked on this Mac").foregroundStyle(SettingsPalette.note)
-        }
     }
 }
 

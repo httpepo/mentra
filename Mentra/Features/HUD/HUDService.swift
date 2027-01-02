@@ -5,7 +5,6 @@ final class HUDService {
     private let overlays: OverlayCenter
     private var tap: MediaKeyTap?
     private var volumeObserver: OutputVolumeObserver?
-    private var accessibilityObserver: AccessibilityListObserver?
     private var notificationObservers: [NSObjectProtocol] = []
     private var quietUntil = ContinuousClock.now
     private var brightnessRamp: (target: Float, task: Task<Void, Never>)?
@@ -19,19 +18,18 @@ final class HUDService {
 
     func start() {
         volumeObserver = OutputVolumeObserver { [weak self] change in self?.volumeChanged(change) }
-        for name in [NSApplication.didBecomeActiveNotification, UserDefaults.didChangeNotification] {
+        for name in [Permissions.didRefresh, UserDefaults.didChangeNotification] {
             notificationObservers.append(NotificationCenter.default.addObserver(
                 forName: name, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updateTap() }
             })
         }
-        accessibilityObserver = AccessibilityListObserver { [weak self] in self?.updateTap() }
         updateTap()
     }
 
     private func updateTap() {
-        guard Prefs.get(Prefs.replaceSystemHUD), AXIsProcessTrusted() else {
+        guard Prefs.get(Prefs.replaceSystemHUD), Permission.macControl.isAllowed else {
             tap = nil
             return
         }
@@ -118,27 +116,6 @@ extension MediaKey {
             return Prefs.get(Prefs.overlayEnabled(.brightness))
                 && DisplayBrightness.level(of: DisplayBrightness.keyDisplay) != nil
         }
-    }
-}
-
-private final class AccessibilityListObserver: NSObject {
-    private let action: @MainActor () -> Void
-
-    init(action: @escaping @MainActor () -> Void) {
-        self.action = action
-        super.init()
-        DistributedNotificationCenter.default().addObserver(
-            self, selector: #selector(listChanged), name: Notification.Name("com.apple.accessibility.api"),
-            object: nil, suspensionBehavior: .deliverImmediately)
-    }
-
-    deinit {
-        DistributedNotificationCenter.default().removeObserver(self)
-    }
-
-    @objc private func listChanged() {
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.action() } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { self.action() } }
     }
 }
 
