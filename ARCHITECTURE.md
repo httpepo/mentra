@@ -218,6 +218,16 @@ A press sends the same two commands from Mentra's own process, which needs no Au
 
 AppleScript serves the rest: favorites in Music, shuffle and repeat in Spotify, and the app chosen under **Source** while another app holds Now Playing. In that last case nothing publishes the app's modes, so the buttons keep the ones that showed last. AppleScript also turns shuffle on in Music when Mentra has Automation access. MediaRemote's command has to name songs or albums, while AppleScript leaves the kind of shuffle to the setting in Music. MediaRemote's LikeTrack is no substitute for a favorite, because in Music it means **Play More Like This**. Nobody has measured what Spotify publishes, so Mentra does not trust it yet.
 
+## The permission to control the Mac comes from System Settings
+
+The volume keys, pasting and Face Unlock need the right to control the whole Mac. `AccessibilityAccess` (`Mentra/Core/AccessibilityAccess.swift`) is the only code that checks this right or asks for it.
+
+`AXIsProcessTrustedWithOptions` with the prompt option used to open a dialog. Since macOS 27.3, the dialog opens only for apps with Apple's entitlement for assistive technology, such as screen readers. For every other app the call returns `false`, as it does while a user has not answered yet. So nothing told Mentra that no dialog came, and **Grant Access…** did nothing. The only trace is in the system log, where the subsystem `com.apple.accessibility.per-app-access` says `phase=notEntitled`. The button now opens **System & App Protection Override** in System Settings. The address `Privacy_Accessibility` leads to that page on 27.3, and to **Accessibility** on older versions.
+
+Mentra still makes the call, because it lists Mentra in the menu of the page's **+** button, under **Recently Requested**. An app stays there for 8 minutes. A check without the prompt lists it too, but only once after each launch, and Mentra runs all day.
+
+On that page the user lets an app control the whole Mac or only chosen apps. With chosen apps, `AXIsProcessTrusted` already returns `true`, and macOS creates the event tap for the volume keys. But in the code of macOS 27.3 (26C62) such a tap never gets a media key, and the window server refuses the keys that Mentra posts. So `isGranted` asks for `kAXTrustedCheckTargetAllApplications`, which is `true` only for the whole Mac.
+
 ## Credentials live in the login keychain
 
 The Last.fm session and shared secret, the Apple Music developer token, and the key of the clipboard history are login keychain items. `KeychainItem` names each item's service after Mentra's bundle ID plus a suffix, such as `app.mentra.Mentra.lastfm`, so the verification copy, which runs as `app.mentra.Mentra.verify`, never reads the user's items.

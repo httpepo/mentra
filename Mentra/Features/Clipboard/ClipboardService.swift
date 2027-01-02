@@ -60,7 +60,7 @@ final class ClipboardService {
 
     var hasPage: Bool { config.isEnabled && !history.clips.isEmpty }
 
-    var canPaste: Bool { !Self.isPrivate && PasteKey.isAllowed }
+    var canPaste: Bool { !Self.isPrivate && AccessibilityAccess.isGranted }
 
     func start() {
         guard observers.isEmpty else { return }

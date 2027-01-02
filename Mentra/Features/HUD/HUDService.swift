@@ -31,7 +31,7 @@ final class HUDService {
     }
 
     private func updateTap() {
-        guard Prefs.get(Prefs.replaceSystemHUD), AXIsProcessTrusted() else {
+        guard Prefs.get(Prefs.replaceSystemHUD), AccessibilityAccess.isGranted else {
             tap = nil
             return
         }

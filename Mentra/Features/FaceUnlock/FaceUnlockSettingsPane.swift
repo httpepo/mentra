@@ -161,15 +161,16 @@ private struct AccessibilityRow: View {
     let isGranted: Bool
 
     var body: some View {
-        RequirementRow(title: "Accessibility", isMet: isGranted, status: isGranted ? "Granted" : "Not Granted") {
+        RequirementRow(title: AccessibilityAccess.name, isMet: isGranted, status: isGranted ? "Granted" : "Not Granted") {
             if !isGranted {
-                Button("Grant Access…") {
-                    AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-                }
-                Button("Open Settings…") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                Button("Grant Access…", action: AccessibilityAccess.request)
+                if AccessibilityAccess.steps == nil {
+                    Button("Open Settings…", action: AccessibilityAccess.openSettings)
                 }
             }
+        }
+        if !isGranted, let steps = AccessibilityAccess.steps {
+            Text(steps).foregroundStyle(SettingsPalette.note)
         }
     }
 }

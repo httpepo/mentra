@@ -3,8 +3,6 @@ import Carbon.HIToolbox
 
 @MainActor
 enum PasteKey {
-    static var isAllowed: Bool { AXIsProcessTrusted() }
-
     static func press() {
         let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
         let paste = keyCode(typing: "v", in: layout) ?? CGKeyCode(kVK_ANSI_V), command = CGKeyCode(kVK_Command)

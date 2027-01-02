@@ -70,7 +70,7 @@ final class FaceUnlockService {
     }
 
     func refreshSetup() {
-        setup = FaceUnlockSetup(camera: FaceCamera.authorization, accessibility: AXIsProcessTrusted(),
+        setup = FaceUnlockSetup(camera: FaceCamera.authorization, accessibility: AccessibilityAccess.isGranted,
                                 hasFace: template != nil, hasPassword: keychain.contains(.password))
     }
 

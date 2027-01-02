@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Grant Access…** works on macOS 27.3 and later, under **Settings > Overlays**, **Settings > Face Unlock** and **Settings > Clipboard**. macOS stopped showing its dialog for apps like Mentra, so the button did nothing. It now opens **System & App Protection Override** in System Settings, and Mentra says what to choose there.
+- Mentra says **Granted** only when it may control the whole Mac. macOS 27.3 and later can also let an app control a few chosen apps. macOS then keeps the volume keys from Mentra and drops the keys that Mentra presses, and Mentra said **Granted** all the same.
+
 ## [1.8.0] - 2027-01-01
 
 ### Added
