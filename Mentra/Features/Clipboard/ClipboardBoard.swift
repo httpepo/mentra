@@ -22,7 +22,8 @@ actor ClipboardBoard {
 
     private static let sizeLimit = 20_000_000
     private static let timeToFinishWriting = Duration.milliseconds(100)
-    private static let timeToStartWriting = Duration.seconds(2)
+    private static let timeToAddMarks = Duration.seconds(2)
+    private static let timeToStartWriting = Duration.seconds(5)
 
     nonisolated let events: AsyncStream<Event>
     let board: NSPasteboard
@@ -100,7 +101,7 @@ actor ClipboardBoard {
                 lookAgain(in: 0.1)
             }
         }
-        let isFinal = sight.isTaken && !isCleared && age >= Self.timeToStartWriting
+        let isFinal = sight.isTaken && !isCleared && age >= Self.timeToAddMarks
         state = isFinal ? .known(change: change) : .open(sight)
     }
 

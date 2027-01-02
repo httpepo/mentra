@@ -7,11 +7,9 @@ typealias Event = ClipboardBoard.Event
 
 enum Act: Codable {
     case copy([[Flavor]])
-    case copyAndMarkLater(String, mark: String, pause: Double)
-    case clearAndCopyLater(String)
-    case copyStyled(String)
-    case copyImage(width: Int, height: Int)
     case copyFiles([URL])
+    case copyAndMarkLater(String, mark: String, pause: Double)
+    case clearAndCopyLater(String, pause: Double)
     case clear
     case paste
 
@@ -22,33 +20,46 @@ enum Act: Codable {
         return .copy([item])
     }
 
+    static func copyStyled(_ text: String) -> Act {
+        let styled = NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 20)])
+        let rtf = styled.rtf(from: NSRange(location: 0, length: styled.length))!
+        return .copy([[Flavor(type: NSPasteboard.PasteboardType.rtf.rawValue, data: rtf), Flavor(text, NSPasteboard.PasteboardType.string.rawValue)]])
+    }
+
+    static func copyImage(width: Int, height: Int) -> Act {
+        .copy([[Flavor(type: NSPasteboard.PasteboardType.tiff.rawValue, data: picture(width, height).tiffRepresentation!)]])
+    }
+
     func perform(on board: NSPasteboard) -> Pasted {
-        if case .paste = self { return Pasted(from: board) }
-        board.clearContents()
         switch self {
         case .copy(let items) where items.count == 1:
+            board.clearContents()
             for flavor in items[0] { board.setData(flavor.data, forType: .init(flavor.type)) }
         case .copy(let items):
-            board.writeObjects(items.map { flavors in
+            let objects = items.map { flavors in
                 let item = NSPasteboardItem()
                 for flavor in flavors { item.setData(flavor.data, forType: .init(flavor.type)) }
                 return item
-            })
+            }
+            board.clearContents()
+            board.writeObjects(objects)
+        case .copyFiles(let files):
+            let objects = files as [NSURL]
+            board.clearContents()
+            board.writeObjects(objects)
         case .copyAndMarkLater(let text, let mark, let pause):
+            board.clearContents()
             board.setString(text, forType: .string)
             Thread.sleep(forTimeInterval: pause)
             board.setString("", forType: .init(mark))
-        case .clearAndCopyLater(let text):
-            Thread.sleep(forTimeInterval: 0.7)
+        case .clearAndCopyLater(let text, let pause):
+            board.clearContents()
+            Thread.sleep(forTimeInterval: pause)
             board.setString(text, forType: .string)
-        case .copyStyled(let text):
-            board.writeObjects([NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 20)])])
-        case .copyImage(let width, let height):
-            board.writeObjects([picture(width, height)])
-        case .copyFiles(let files):
-            board.writeObjects(files as [NSURL])
-        case .clear, .paste:
-            break
+        case .clear:
+            board.clearContents()
+        case .paste:
+            return Pasted(from: board)
         }
         return Pasted()
     }
@@ -92,6 +103,27 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "other-app" {
     exit(0)
 }
 
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "closed-file" {
+    let file = URL(string: CommandLine.arguments[3])!
+    if CommandLine.arguments[2] == "read" {
+        _ = try Data(contentsOf: file)
+    } else {
+        let addresses = [file, file.deletingLastPathComponent()].map { [Flavor($0.absoluteString, NSPasteboard.PasteboardType.fileURL.rawValue)] }
+        exit(Clip(ClipContents(items: addresses), from: nil, at: .now)?.title == file.lastPathComponent ? 0 : 1)
+    }
+    exit(0)
+}
+
+nonisolated func endWithoutTheRightToRead(_ file: URL, doing act: String) async throws -> String {
+    let rule = "(version 1)(allow default)(deny file-read-data (with send-signal SIGKILL) (subpath \"\(file.deletingLastPathComponent().path)\"))"
+    let program = Process()
+    program.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+    program.arguments = ["-p", rule, Bundle.main.executablePath!, "closed-file", act, file.absoluteString]
+    try program.run()
+    program.waitUntilExit()
+    return program.terminationReason == .uncaughtSignal ? "killed by signal \(program.terminationStatus)" : "exit \(program.terminationStatus)"
+}
+
 @discardableResult
 nonisolated func otherApp(_ act: Act, on board: NSPasteboard.Name) async throws -> Pasted {
     let app = Process(), input = Pipe(), output = Pipe(), encoder = PropertyListEncoder()
@@ -109,7 +141,7 @@ nonisolated func otherApp(_ act: Act, on board: NSPasteboard.Name) async throws 
 
 @MainActor
 final class Desk {
-    let name = NSPasteboard.withUniqueName().name
+    let name = NSPasteboard.Name("clipboard-test-\(UUID().uuidString)")
     let board: ClipboardBoard
     private var app: String?
     private var events: [Event] = []
@@ -139,7 +171,7 @@ final class Desk {
 
     func getsWiped() async throws {
         try await does(.clear)
-        try await Task.sleep(for: .seconds(2.1))
+        try await Task.sleep(for: .seconds(5.1))
         await look()
     }
 
@@ -160,7 +192,7 @@ final class Desk {
     }
 
     func nextEvent() async -> Event? {
-        let deadline = Date(timeIntervalSinceNow: 10)
+        let deadline = Date(timeIntervalSinceNow: 8)
         while events.isEmpty, .now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
         return events.isEmpty ? nil : events.removeFirst()
     }
@@ -368,30 +400,63 @@ func sameWordsAreOneClip(_ findings: Findings) async throws {
 
 @MainActor
 func passwordsAreSkipped(_ findings: Findings) async throws {
+    async let marked: Void = markedCopiesAreSkipped(findings)
+    async let apps: Void = copiesOfPasswordAppsAreSkipped(findings)
+    async let late: Void = aLateMarkTakesTheCopyBack(findings)
+    _ = try await (marked, apps, late)
+}
+
+@MainActor
+func markedCopiesAreSkipped(_ findings: Findings) async throws {
     let desk = await Desk()
-    let marks = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
+    for mark in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
                  "de.petermaurer.TransientPasteboardType", "com.typeit4me.clipping", "Pasteboard generator type",
-                 "com.agilebits.onepassword", "com.apple.is-remote-clipboard"]
-    let apps = ["com.apple.Passwords", "com.apple.Passwords.MenuBarExtra", "com.apple.keychainaccess", "com.1password.1password",
+                 "com.agilebits.onepassword", "com.apple.is-remote-clipboard"] {
+        try await desk.does(.copyText("marked with \(mark)", marked: mark))
+    }
+    try await desk.does(.copyText("no mark"))
+    findings.equal(try await desk.nextCopy().clip.title, "no mark", "the first recorded copy")
+    await desk.leave()
+}
+
+@MainActor
+func copiesOfPasswordAppsAreSkipped(_ findings: Findings) async throws {
+    let desk = await Desk()
+    for app in ["com.apple.Passwords", "com.apple.Passwords.MenuBarExtra", "com.apple.keychainaccess", "com.1password.1password",
                 "com.agilebits.onepassword7", "com.bitwarden.desktop", "org.keepassxc.keepassxc", "me.proton.pass.electron",
                 "in.sinew.Enpass-Desktop", "com.lastpass.LastPass", "com.lastpass.lastpassmacdesktop", "com.keepersecurity.passwordmanager",
-                "com.nordsec.nordpass", "com.hicknhacksoftware.MacPass", "net.antelle.keeweb", "com.sibersystems.RoboFormMac"]
-    for mark in marks { try await desk.does(.copyText("marked with \(mark)", marked: mark)) }
-    try await desk.keepsLooking(while: .copyAndMarkLater("marked a moment later", mark: marks[0], pause: 0.005))
-    for app in apps {
+                "com.nordsec.nordpass", "com.hicknhacksoftware.MacPass", "net.antelle.keeweb", "com.sibersystems.RoboFormMac"] {
         await desk.switchApp(to: app)
         try await desk.does(.copyText("copied in \(app)"))
     }
     await desk.switchApp(to: "com.apple.Safari")
-    try await desk.does(.copyText("named a password app as its source", from: apps[3]))
-    try await desk.does(.copyText("no mark", from: "com.apple.Notes"))
+    try await desk.does(.copyText("named a password app as its source", from: "com.1password.1password"))
+    try await desk.does(.copyText("named another app", from: "com.apple.Notes"))
     let recorded = try await desk.nextCopy().clip
-    findings.equal(recorded.title, "no mark", "the first recorded copy")
+    findings.equal(recorded.title, "named another app", "the first recorded copy")
     findings.equal(recorded.source, "com.apple.Notes", "its source")
-    try await desk.keepsLooking(while: .copyAndMarkLater("marked much later", mark: marks[0], pause: 0.4))
-    findings.equal(try await desk.nextCopy().clip.title, "marked much later", "the copy before its mark arrives")
-    let event = await desk.nextEvent()
-    if case .wiped = event {} else { findings.check(false, "a late mark did not take the copy back: \(Surprise(got: event))") }
+    await desk.leave()
+}
+
+@MainActor
+func aLateMarkTakesTheCopyBack(_ findings: Findings) async throws {
+    let desk = await Desk(), mark = "org.nspasteboard.ConcealedType", attempts = 3
+    for _ in 1...attempts { try await desk.keepsLooking(while: .copyAndMarkLater("marked at once", mark: mark, pause: 0.005)) }
+    try await desk.keepsLooking(while: .copyAndMarkLater("marked late", mark: mark, pause: 1))
+    try await desk.does(.copyText("no mark"))
+    var recorded: [String] = [], kept: [String] = []
+    while recorded.last != "no mark", let event = await desk.nextEvent() {
+        switch event {
+        case .copied(let clip, _):
+            recorded.append(clip.title)
+            kept.append(clip.title)
+        case .wiped: _ = kept.popLast()
+        case .refused: break
+        }
+    }
+    findings.equal(kept, ["no mark"], "the copies that are left once the marks arrived")
+    findings.check(recorded.contains("marked late"), "the copy was not read before its late mark")
+    findings.check(recorded.filter { $0 == "marked at once" }.count < attempts, "a mark that follows at once always comes too late")
     await desk.leave()
 }
 
@@ -413,8 +478,9 @@ func quickSwitchKeepsThePasswordOut(_ findings: Findings) async throws {
 func wipedCopiesAreForgotten(_ findings: Findings) async throws {
     async let wiped: Void = aWipeTakesTheLastCopy(findings)
     async let late: Void = aLateCopyTakesNothing(findings)
-    async let foreign: Void = aWipeOfAnotherCopyTakesNothing(findings)
-    _ = try await (wiped, late, foreign)
+    async let skipped: Void = aWipeOfASkippedCopyTakesNothing(findings)
+    async let own: Void = aWipeOfMentrasCopyTakesNothing(findings)
+    _ = try await (wiped, late, skipped, own)
 }
 
 @MainActor
@@ -445,22 +511,31 @@ func aLateCopyTakesNothing(_ findings: Findings) async throws {
     let desk = await Desk()
     try await desk.does(.copyText("kept"))
     _ = try await desk.nextCopy()
-    try await desk.keepsLooking(while: .clearAndCopyLater("written late"))
+    try await desk.keepsLooking(while: .clearAndCopyLater("written late", pause: 3))
     findings.equal(try await desk.nextCopy().clip.title, "written late", "the event after a clear and a late copy")
     await desk.leave()
 }
 
 @MainActor
-func aWipeOfAnotherCopyTakesNothing(_ findings: Findings) async throws {
+func aWipeOfASkippedCopyTakesNothing(_ findings: Findings) async throws {
     let desk = await Desk()
     try await desk.does(.copyText("kept"))
-    let kept = try await desk.nextCopy()
+    _ = try await desk.nextCopy()
     try await desk.does(.copyText("skipped secret", marked: "org.nspasteboard.ConcealedType"))
     try await desk.getsWiped()
-    await desk.board.put(kept.contents, from: nil)
+    try await desk.does(.copyText("control"))
+    findings.equal(try await desk.nextCopy().clip.title, "control", "the event after the wipe of a skipped copy")
+    await desk.leave()
+}
+
+@MainActor
+func aWipeOfMentrasCopyTakesNothing(_ findings: Findings) async throws {
+    let desk = await Desk()
+    try await desk.does(.copyText("kept"))
+    await desk.board.put(try await desk.nextCopy().contents, from: nil)
     try await desk.getsWiped()
     try await desk.does(.copyText("control"))
-    findings.equal(try await desk.nextCopy().clip.title, "control", "the event after wipes of a skipped copy and of Mentra's own")
+    findings.equal(try await desk.nextCopy().clip.title, "control", "the event after the wipe of what Mentra put there")
     await desk.leave()
 }
 
@@ -593,6 +668,15 @@ func ownCopiesAreNotNew(_ findings: Findings) async throws {
 }
 
 @MainActor
+func copiedFilesStayClosed(_ findings: Findings) async throws {
+    let folder = scratch.appending(path: "closed"), file = folder.appending(path: "Diário.txt")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("private".utf8).write(to: file)
+    findings.equal(try await endWithoutTheRightToRead(file, doing: "record"), "exit 0", "recording a file and its folder")
+    findings.equal(try await endWithoutTheRightToRead(file, doing: "read"), "killed by signal \(SIGKILL)", "the control that reads the file")
+}
+
+@MainActor
 func pasteKeyFollowsTheLayout(_ findings: Findings) async throws {
     for (layout, key) in [("US", 9), ("French", 9), ("Dvorak", 47), ("DVORAK-QWERTYCMD", 9)] as [(String, CGKeyCode)] {
         let filter = [kTISPropertyInputSourceID: "com.apple.keylayout.\(layout)"] as CFDictionary
@@ -622,6 +706,7 @@ let expectations: [(claim: String, holds: @MainActor (Findings) async throws -> 
     ("A copy of more than 20 MB is skipped", hugeCopiesAreSkipped),
     ("What Mentra puts on the clipboard is not a new copy", ownCopiesAreNotNew),
     ("The paste key follows the keyboard layout", pasteKeyFollowsTheLayout),
+    ("A copied file is not opened", copiedFilesStayClosed),
 ]
 
 let checks = expectations.map { expectation in

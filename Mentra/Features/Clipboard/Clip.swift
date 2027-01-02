@@ -57,7 +57,7 @@ extension Clip {
         let text = contents.strings(of: .utf8PlainText).joined(separator: "\n")
         if let first = files.first {
             kind = .files(files)
-            title = FileManager.default.displayName(atPath: first.path)
+            title = first.lastPathComponent
             copied = Data(files.map(\.absoluteString).joined(separator: "\n").utf8)
         } else if let visible = text.visiblePart {
             if let link = visible.link {

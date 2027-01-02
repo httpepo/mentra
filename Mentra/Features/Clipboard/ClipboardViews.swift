@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ClipboardPage: View {
     private static let rowsThatFit = 4
@@ -183,7 +184,7 @@ private struct ClipMark: View {
     }
 
     private var icon: NSImage? {
-        if case .files(let files) = clip.kind { return NSWorkspace.shared.icon(forFile: files[0].path) }
+        if case .files(let files) = clip.kind { return files[0].typeIcon }
         return clip.source.flatMap(SourceIcons.icon)
     }
 }
@@ -237,6 +238,13 @@ private extension Clip.Kind {
         case .image(let width, let height): "\(width) × \(height)"
         case .files(let files): files.count > 1 ? "and \((files.count - 1).formatted()) more" : nil
         }
+    }
+}
+
+private extension URL {
+    var typeIcon: NSImage {
+        let type = UTType(filenameExtension: pathExtension, conformingTo: hasDirectoryPath ? .directory : .data)
+        return NSWorkspace.shared.icon(for: type.flatMap { $0.isDynamic ? nil : $0 } ?? (hasDirectoryPath ? .folder : .data))
     }
 }
 
