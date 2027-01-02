@@ -200,7 +200,7 @@ extension AgentSession {
         }
     }
 
-    var project: String {
+    var title: String {
         guard let cwd else { return "Claude Code" }
         let name = (cwd as NSString).lastPathComponent
         return name.isEmpty ? cwd : name

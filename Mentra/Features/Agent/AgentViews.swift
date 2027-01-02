@@ -93,9 +93,9 @@ private struct AgentSessionRow: View {
             indicator
                 .frame(width: 20)
             if dense {
-                HStack(spacing: 8) { project; label }
+                HStack(spacing: 8) { title; label }
             } else {
-                VStack(alignment: .leading, spacing: 2) { project; label }
+                VStack(alignment: .leading, spacing: 2) { title; label }
             }
             Spacer(minLength: 8)
             elapsed
@@ -120,8 +120,8 @@ private struct AgentSessionRow: View {
             .map { FileManager.default.displayName(atPath: $0.path) }
     }
 
-    private var project: some View {
-        Text(session.project)
+    private var title: some View {
+        Text(session.title)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
     }
