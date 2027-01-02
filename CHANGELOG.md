@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Clipboard page in the open island, with the text, links, images and files you copied. Click a copy to paste it where you are typing. Point at it to pin or remove it, drag it into a document, or right-click it for more. Pasting with a click uses the Accessibility access of the volume keys, and without that access the click puts the copy back on the clipboard. Mentra skips what password managers copy, and encrypts what it keeps. The page is off until you turn on **Keep What You Copy** under **Settings > Clipboard**, where you also choose how many copies to keep.
+
 ## [1.7.0] - 2026-12-31
 
 ### Changed

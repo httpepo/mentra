@@ -1,6 +1,6 @@
 # Mentra
 
-Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, shows your day from the Calendar app, has a weather page, and shows what your coding agents are doing. It keeps the files you drag to the notch on a shelf and sends them with AirDrop. It can also equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
+Mentra turns your Mac's notch into a Dynamic Island. It shows what is playing, replaces the volume and brightness HUD, flashes battery, AirPods and Focus changes, shows your day from the Calendar app, has a weather page, and shows what your coding agents are doing. It keeps the files you drag to the notch on a shelf and sends them with AirDrop. It can also keep what you copy, equalize each app's sound, put a music card on the lock screen, and unlock your Mac with your face.
 
 ## Requirements
 
@@ -30,7 +30,8 @@ A Homebrew install updates the same way, and `brew upgrade --cask mentra` still 
 1. Under **Settings > Agents**, turn off **Claude Code**. Otherwise Claude Code keeps running Mentra's hook after Mentra is gone.
 2. Under **Settings > Face Unlock**, choose **Forget Face and Password…** to delete your saved password and face from the keychain.
 3. If you connected Last.fm, choose **Disconnect** under **Settings > Music > Last.fm** to delete its sign-in from the keychain.
-4. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
+4. If you turned on **Keep What You Copy**, choose **Delete All Copies…** under **Settings > Clipboard** to delete the copies and their key in the keychain.
+5. Quit Mentra and move it to the Trash, or run `brew uninstall --cask mentra`.
 
 To also remove Mentra's settings, caches and Claude Code hook folder, run `brew uninstall --zap --cask mentra` instead.
 
@@ -57,7 +58,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 ## Use the island
 
 - Hover over the notch to open the island, or click it when **Expand on Hover** is off. Click again or move away to close it.
-- Swipe sideways with two fingers on the open island to change pages: music, calendar, weather, agents and shelf.
+- Swipe sideways with two fingers on the open island to change pages: music, calendar, weather, agents, shelf and clipboard.
 - Swipe sideways on the small music island to skip to the next or previous track.
 - While the open island shows the music page, keys control the player. Space plays or pauses. Command-Right Arrow and Command-Left Arrow skip to the next or previous song, and Command-Up Arrow and Command-Down Arrow change the volume. Esc goes back from the queue to the song, then closes the island. The app you are using stays in front, but the keys you press go to the island until it closes. To change or turn off the shortcuts, use **Settings > Music > Keyboard Shortcuts**.
 - Drag files from Finder to the notch, then drop them on **Shelf** to keep them, or on **AirDrop** to send them.
@@ -74,6 +75,7 @@ Mentra is a menu bar app. It has no Dock icon. Open its settings from the menu b
 - **Weather.** The current conditions, the next hours, and a five-day layout, from Open-Meteo.
 - **Agents.** Mentra shows what each Claude Code session is doing, flags a session that needs your approval, and brings its terminal forward when you click it.
 - **Shelf and AirDrop.** Drag files to the notch, and the island opens into two zones. Files you drop on **Shelf** stay on the Shelf page of the open island, newest first. Click a file there to open it, drag it out to put it anywhere, or right-click it for **Show in Finder**, **AirDrop** and **Remove from Shelf**. Files you drop on **AirDrop** open the system AirDrop window. The shelf holds a reference to each file, never a copy. It follows a file that you move or rename, and it empties when Mentra quits. To stop the zones from opening, turn off **Accept Files Dragged to the Notch** under **Settings > Shelf**.
+- **Clipboard.** Turn on **Keep What You Copy** under **Settings > Clipboard**. From then on, the text, links, images and files you copy show up on the Clipboard page of the open island, newest first. Click a copy to paste it where you are typing. Pasting needs Accessibility access. Without it, the click puts the copy back on the clipboard, and you press Command-V yourself. Point at a copy to pin or remove it, drag it into a document, or right-click it for **Copy**, **Open Link** or **Show in Finder**. Pinned copies come first and stay until you remove them. Of the others, Mentra keeps the newest 50, or as many as you choose. **Clear** removes all but the pinned ones. Mentra skips what a password manager copies, and forgets a copy when its app wipes the clipboard. It also skips copies that come from your iPhone, and copies of more than 20 MB.
 - **Equalizer.** Each app gets its own six-band curve, with presets, applied live to that app's sound. Mentra follows the app that is playing. Under **Settings > Equalizer**, pick an app and drag its curve.
 - **Lock screen.** While your Mac is locked, a card above the password field shows the song, its progress and the playback controls. The card never takes keyboard focus, so typing your password is unaffected.
 - **Face Unlock.** At the lock screen, click **Unlock with Face** below the notch. Mentra checks your face with the built-in camera, asks you to blink, and types your saved login password. Face Unlock is off until you enroll your face, save your password and turn it on under **Settings > Face Unlock**.
@@ -98,7 +100,7 @@ macOS asks for each permission the first time a feature needs it, never at launc
 
 | Permission | When macOS asks | Used for |
 | --- | --- | --- |
-| Accessibility | When you choose **Grant Access…** under **Settings > Overlays** or **Settings > Face Unlock** | Replacing the volume and brightness HUD, and typing your password at the lock screen |
+| Accessibility | When you choose **Grant Access…** under **Settings > Overlays**, **Settings > Face Unlock** or **Settings > Clipboard** | Replacing the volume and brightness HUD, typing your password at the lock screen, and pasting a copy with a click |
 | Camera | When you choose **Allow Camera…** or **Enroll Face…** under **Settings > Face Unlock** | Recognizing your face |
 | System audio recording | When you turn on **Equalizer** under **Settings > Equalizer** | Processing the playing app's sound |
 | Bluetooth | The first time a Bluetooth audio device becomes the sound output | AirPods battery levels |
@@ -137,8 +139,9 @@ Mentra writes these files:
 - `weather.json` in Mentra's cache folder, so the last forecast shows at once after a restart.
 - Two items in your login keychain under the service `app.mentra.faceunlock`: your login password and the measurements of your face. **Forget Face and Password…** under **Settings > Face Unlock** deletes both.
 - An item in your login keychain under the service `app.mentra.Mentra.lastfm`, with your Last.fm user name, session key and shared secret. **Disconnect** under **Settings > Music > Last.fm** deletes it.
+- `~/Library/Application Support/Mentra/clipboard/`, once you turn on **Keep What You Copy** under **Settings > Clipboard**. It holds your copies, encrypted, in a file for each. The key is an item in your login keychain under the service `app.mentra.Mentra.clipboard`. **Delete All Copies…** in the same pane deletes the files and the key.
 
-Mentra reads your events and reminders on your Mac and sends them nowhere. An event you add goes to the calendar you chose, and macOS syncs it as it does for the Calendar app. Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
+Mentra reads your events and reminders on your Mac and sends them nowhere. An event you add goes to the calendar you chose, and macOS syncs it as it does for the Calendar app. Mentra reads the clipboard only while **Keep What You Copy** is on, and sends your copies nowhere. Of a file you copy, it keeps the address and never opens the file. Face images, face measurements and your password never leave your Mac. The equalizer processes sound live and never records it.
 
 ## Signing
 
@@ -157,6 +160,7 @@ Both targets sign with the Apple Development certificate of team `2QB643XL72`, s
 | `Tools/make-icon.swift` | Redraws the app icon and the menu bar icon into the asset catalog. |
 | `Tools/check-branch-name.sh <branch>` | Fails unless a branch is `main` or `<type>/<what-it-changes>`, such as `feat/shelf-airdrop`, with the type `feat`, `fix`, `chore` or `epic`. It also rejects the random name a Claude Code session starts with. The pre-push hook in `.githooks` and the **Branch name** check on pull requests run it. To turn on the hook, run `git config core.hooksPath .githooks` once per clone. |
 | `Tools/test-typed-events.sh` | Tests how the Calendar page reads typed events in Portuguese, English and Spanish. Run it after a change in `Mentra/Features/Calendar/TypedEvents`. |
+| `Tools/test-clipboard.sh` | Tests what the clipboard history records, skips, forgets and saves. It works on pasteboards, folders and a key of its own, and never touches your clipboard or your keychain. Run it after a change in `Mentra/Features/Clipboard`. |
 | `Tools/test-check-branch-name.sh` | Tests `Tools/check-branch-name.sh` on the branches of past pull requests and on names it must accept. The **Branch name** check runs it first. |
 | `Tools/check-new-code.py [BASE [COMMIT]]` | Fails when a change adds a comment to the code, a word to an old comment, or a SwiftUI animation that never ends. It compares the files on disk with the point where the branch left `origin/main`, or `COMMIT` with `BASE`. `Tools/build.sh`, the pre-push hook in `.githooks` and the **New code** check on pull requests run it. It needs Python 3, which comes with Xcode. |
 | `Tools/test-check-new-code.sh` | Tests `Tools/check-new-code.py` on past commits and on small changes. The **New code** check runs it first. |

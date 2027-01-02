@@ -1,6 +1,6 @@
 # Island presentation and pages
 
-The island is the black shape over the notch. It matches the notch when nothing is happening, grows for an overlay or a live activity, and opens into pages (Now Playing, Calendar, Weather, Agents, Shelf) when the user hovers over it or clicks it. While it is open, a new overlay shows as a small badge in its header instead of closing it.
+The island is the black shape over the notch. It matches the notch when nothing is happening, grows for an overlay or a live activity, and opens into pages (Now Playing, Calendar, Weather, Agents, Shelf, Clipboard) when the user hovers over it or clicks it. While it is open, a new overlay shows as a small badge in its header instead of closing it.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ The island is the black shape over the notch. It matches the notch when nothing 
 - `island-edge` ends sharply: no shadow or other shade around the black shape, at any size.
 - `island-motion` keeps everything inside the black shape while the island grows, shrinks or changes page, and the old content fades out as the new one fades in.
 - `island-open` opens on hover after a short delay, or on click with Expand on Hover off, and closes when the pointer leaves or on a second click.
-- `island-pages` shows Now Playing, plus Calendar while the calendar page is on, plus Weather while the weather page is on, plus Agents while a session is listed, plus Shelf while it holds files, with the page title and one dot per page in the header.
+- `island-pages` shows Now Playing, plus Calendar while the calendar page is on, plus Weather while the weather page is on, plus Agents while a session is listed, plus Shelf while it holds files, plus Clipboard while the history is on and not empty, with the page title and one dot per page in the header.
 - `island-page-fallback` shows Now Playing when the selected page is not available.
 - `island-badge` shows an overlay as a header badge while the island is open.
 - `island-help-tags` shows a help tag, such as **Output**, when the pointer rests on a button, a page dot, the artwork or a shelf file for about a second and a half.
