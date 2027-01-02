@@ -73,13 +73,13 @@ final class DebugCommands {
         case "permission":
             let fields = argument.split(separator: " ").map(String.init)
             let statuses: [String: PermissionStatus] = ["notAsked": .notAsked, "allowed": .allowed, "denied": .denied]
-            guard fields.count == 2, fields[1] == "real" || statuses[fields[1]] != nil else {
-                return NSLog("Mentra debug: permission needs PAGE notAsked|allowed|denied|real, with the page as in Privacy_PAGE")
+            guard Permissions.isTestCopy, fields.count == 2, fields[1] == "real" || statuses[fields[1]] != nil else {
+                return NSLog("Mentra debug: permission needs PAGE notAsked|allowed|denied|real, with the page as in Privacy_PAGE, and a test copy")
             }
             Permissions.shared.pretend(statuses[fields[1]], page: "Privacy_\(fields[0])")
         case "pref":
             let fields = argument.split(separator: " ", maxSplits: 1).map(String.init)
-            guard fields.count == 2, Bundle.main.bundleIdentifier != "app.mentra.Mentra" else {
+            guard fields.count == 2, Permissions.isTestCopy else {
                 return NSLog("Mentra debug: pref needs KEY VALUE, and never writes the user's own preferences")
             }
             UserDefaults.standard.set(Bool(fields[1]) ?? Double(fields[1]) ?? fields[1], forKey: fields[0])

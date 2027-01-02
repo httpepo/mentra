@@ -14,7 +14,7 @@ final class DeviceLocator: NSObject, CLLocationManagerDelegate {
 
     func currentPlace() async throws -> Place {
         #if DEBUG
-        if Permissions.shared.isPretending(.location) { throw CLError(.denied) }
+        if Permissions.isTestCopy { throw CLError(.denied) }
         #endif
         let location = try await locate()
         let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first

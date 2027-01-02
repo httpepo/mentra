@@ -114,7 +114,7 @@ final class Permissions {
 
     func allow(_ permission: Permission) async {
         #if DEBUG
-        if let pretended = pretended[permission.id] { return allowPretended(permission, pretended) }
+        if Self.isTestCopy { return allowPretended(permission) }
         #endif
         let now = ContinuousClock.now
         if let last = clicks.updateValue(now, forKey: permission.id), last.duration(to: now) < doubleClick { return }
@@ -137,17 +137,17 @@ final class Permissions {
     }
 
     #if DEBUG
-    @ObservationIgnored private var pretended: [Permission.ID: PermissionStatus] = [:]
+    static let isTestCopy = Bundle.main.bundleIdentifier != "app.mentra.Mentra"
 
-    func isPretending(_ permission: Permission) -> Bool { pretended[permission.id] != nil }
+    @ObservationIgnored private var pretended: [Permission.ID: PermissionStatus] = [:]
 
     func pretend(_ status: PermissionStatus?, page: String) {
         pretended[page] = status
         refresh()
     }
 
-    private func allowPretended(_ permission: Permission, _ status: PermissionStatus) {
-        if status == .denied { return NSLog("Mentra debug: opens \(permission.page) in System Settings") }
+    private func allowPretended(_ permission: Permission) {
+        if status(of: permission) == .denied { return NSLog("Mentra debug: opens \(permission.page) in System Settings") }
         pretend(.allowed, page: permission.page)
     }
     #endif
