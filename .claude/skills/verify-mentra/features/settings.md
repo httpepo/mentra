@@ -7,6 +7,7 @@ Mentra's settings are an ordinary window with a sidebar of twelve panes. It open
 - `settings-open` shows the window on a pane.
 - `settings-close` hides the window and leaves nothing of Settings on the island.
 - `settings-outline` draws a red outline around the closed notch while **Red Outline** under **Settings > General > Notch Size** is on. It starts off, and it stays when the window closes.
+- `settings-access` shows whether Mentra may control the Mac, under **Overlays**, **Face Unlock** and **Clipboard**. Without the permission it lists the steps, and **Grant Access…** opens the page in System Settings.
 - `settings-notch-size` makes the island wider or taller with the **Width** and **Height** sliders, and **Reset Size** puts it back.
 
 ## How to get to it (user POV)
@@ -24,6 +25,7 @@ Preconditions:
 - `mentra-verify expect idle 45` succeeds.
 
 - **Open a pane (debug stand-in for the menu item).** Run `mentra-verify cmd "settings general"`, wait a second, and run `mentra-verify shot settings-open settings`. The picture shows **General** lit in the sidebar and the sections **Behavior**, **Display** and **Notch Size**. The other panes are `music`, `equalizer`, `overlays`, `lockScreen`, `faceUnlock`, `calendar`, `weather`, `shelf`, `clipboard`, `agents` and `about`.
+- **Access not granted.** A copy never has the permission. Run `mentra-verify cmd "settings overlays"`, wait a second, and run `mentra-verify shot settings-access settings`. On macOS 27.3 and later the picture shows **System & App Protection Override** with `Not Granted`, the steps in two whole lines, and **Grant Access…**. Do the same with `faceUnlock` and `clipboard`. Go back with `mentra-verify cmd "settings general"`.
 - **Nothing leaks onto the island.** With the window open on General, run `mentra-verify shot settings-outline-default`. The size is the one of `mentra-verify shot` before the window opened, such as `island=194x24`, and the picture shows no red.
 - **Red Outline on (debug stand-in for the switch).** Run `mentra-verify cmd "pref island.showNotchOutline true"`, wait half a second, and run `mentra-verify shot settings-switch-on settings` and `mentra-verify shot settings-outline-on`. The switch beside **Red Outline** is on. The island is wider, such as `island=202x24`, because the outline runs around it in red.
 - **Close (real path for the close button's action).** Run `mentra-verify cmd "settings close"`, wait a second, and run `mentra-verify windows settings-closed`. The line with `role=window` reads `onscreen=0`. Run `mentra-verify shot settings-outline-closed`. The outline is still there, because its switch is on.
@@ -39,3 +41,5 @@ Preconditions:
 - `--first-launch` opens the window on General without a command, as on a first launch.
 - `open "<run>/app/Mentra.app"` asks the running copy to show the window, which is the real path for opening Mentra again. It takes the focus.
 - The Equalizer and Face Unlock panes only show their controls here. Don't turn them on.
+- **Grant Access…** opens System Settings in front of the user, so leave the click to a person. Right after it, `/usr/bin/log show --last 2m --predicate 'subsystem == "com.apple.accessibility.per-app-access"'` shows the request. `phase=notEntitled` means that macOS opened no dialog.
+- Every launch of a copy lists it for 8 minutes under **Recently Requested** in System Settings, as a second Mentra. Stop the copy before the user gives the permission to their own Mentra.
