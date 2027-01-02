@@ -438,10 +438,20 @@ func copiesOfPasswordAppsAreSkipped(_ findings: Findings) async throws {
     await desk.leave()
 }
 
+private extension ClipboardBoard {
+    func copy(_ text: String, thenMark mark: String) {
+        board.clearContents()
+        board.setString(text, forType: .string)
+        frontAppChanged(to: nil)
+        board.setString("", forType: NSPasteboard.PasteboardType(mark))
+    }
+}
+
 @MainActor
 func aLateMarkTakesTheCopyBack(_ findings: Findings) async throws {
-    let desk = await Desk(), mark = "org.nspasteboard.ConcealedType", attempts = 3
-    for _ in 1...attempts { try await desk.keepsLooking(while: .copyAndMarkLater("marked at once", mark: mark, pause: 0.005)) }
+    let desk = await Desk(), mark = "org.nspasteboard.ConcealedType"
+    await desk.board.copy("marked right after a look", thenMark: mark)
+    try await desk.settles()
     try await desk.keepsLooking(while: .copyAndMarkLater("marked late", mark: mark, pause: 1))
     try await desk.does(.copyText("no mark"))
     var recorded: [String] = [], kept: [String] = []
@@ -454,9 +464,8 @@ func aLateMarkTakesTheCopyBack(_ findings: Findings) async throws {
         case .refused: break
         }
     }
+    findings.equal(recorded, ["marked late", "no mark"], "the copies that were read")
     findings.equal(kept, ["no mark"], "the copies that are left once the marks arrived")
-    findings.check(recorded.contains("marked late"), "the copy was not read before its late mark")
-    findings.check(recorded.filter { $0 == "marked at once" }.count < attempts, "a mark that follows at once always comes too late")
     await desk.leave()
 }
 
