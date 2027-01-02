@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.2] - 2027-01-02
+
 ### Fixed
 
 - The Agents page shows the name that each Claude Code session has in Claude, and follows a new name within 10 seconds. It showed the session's folder, which has a random name such as `epic-mclaren-070985` when Claude works in a worktree. A session without a name shows the folder of its project.
@@ -143,7 +145,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A disk image, `Mentra-1.0.0.dmg`, signed with a Developer ID and notarized by Apple, and a Homebrew cask in [httpepo/homebrew-tap](https://github.com/httpepo/homebrew-tap): `brew install --cask httpepo/tap/mentra`.
 - The source code under the GNU General Public License v3.0.
 
-[Unreleased]: https://github.com/httpepo/mentra/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/httpepo/mentra/compare/v1.8.2...HEAD
+[1.8.2]: https://github.com/httpepo/mentra/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/httpepo/mentra/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/httpepo/mentra/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/httpepo/mentra/compare/v1.6.2...v1.7.0
