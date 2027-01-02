@@ -22,7 +22,7 @@ struct WeatherSettingsPane: View {
                 Toggle("Use Precise Location", isOn: Binding(get: { service.config.usePreciseLocation },
                                                              set: { service.setUsePreciseLocation($0) }))
                 if service.config.usePreciseLocation {
-                    LocationPermissionRow(service: service)
+                    PermissionRow(.location)
                 }
             } header: {
                 Text("Location")
@@ -44,28 +44,6 @@ struct WeatherSettingsPane: View {
         case .approximate:
             let city = service.location.flatMap { $0.source == .approximate ? " Right now it estimates \($0.place.name)." : nil }
             return "Mentra estimates your city from your IP address, which can be wrong, for example on a VPN.\(city ?? "")"
-        }
-    }
-}
-
-private struct LocationPermissionRow: View {
-    let service: WeatherService
-
-    var body: some View {
-        LabeledContent("Permission") {
-            switch service.permission {
-            case .granted:
-                Text("Allowed").foregroundStyle(SettingsPalette.note)
-            case .notDetermined:
-                Button("Allow Location Access…") { service.requestLocationPermission() }
-            case .denied:
-                HStack {
-                    Text("Denied").foregroundStyle(SettingsPalette.note)
-                    Button("Open System Settings…") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
-                    }
-                }
-            }
         }
     }
 }

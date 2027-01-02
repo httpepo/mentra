@@ -2,7 +2,6 @@ import CoreLocation
 
 @MainActor
 final class DeviceLocator: NSObject, CLLocationManagerDelegate {
-    var onPermissionChange: (@MainActor (LocationPermission) -> Void)?
     private let manager = CLLocationManager()
     private var waiting: [CheckedContinuation<CLLocation, Error>] = []
     private var timeout: Task<Void, Never>?
@@ -13,13 +12,10 @@ final class DeviceLocator: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
-    var permission: LocationPermission { LocationPermission(manager.authorizationStatus) }
-
-    func requestPermission() {
-        manager.requestWhenInUseAuthorization()
-    }
-
     func currentPlace() async throws -> Place {
+        #if DEBUG
+        if Permissions.shared.isPretending(.location) { throw CLError(.denied) }
+        #endif
         let location = try await locate()
         let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first
         let name = placemark?.locality ?? placemark?.subAdministrativeArea ?? placemark?.administrativeArea
@@ -59,20 +55,5 @@ final class DeviceLocator: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         MainActor.assumeIsolated { finish(.failure(error)) }
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        MainActor.assumeIsolated { onPermissionChange?(permission) }
-    }
-}
-
-private extension LocationPermission {
-    init(_ status: CLAuthorizationStatus) {
-        switch status {
-        case .notDetermined: self = .notDetermined
-        case .authorizedAlways: self = .granted
-        case .restricted, .denied: self = .denied
-        @unknown default: self = .denied
-        }
     }
 }
